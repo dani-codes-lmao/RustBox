@@ -53,6 +53,10 @@ impl GameBoy {
 }
 
 impl Console for GameBoy {
+    fn name(&self) -> &'static str {
+        "Game Boy (DMG)"
+    }
+
     fn tick_frame(&mut self) {
         // DMG runs at ~4.19 MHz (~70,224 clock cycles per 60Hz frame)
         for _ in 0..17556 {
