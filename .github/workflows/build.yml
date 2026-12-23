@@ -30,24 +30,38 @@ jobs:
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
 
-      # 1. PRE-TEST: Fast check before doing any heavy release building
+      # 1. PRE-TEST: Fast syntax & type check
       - name: Pre-Test (Syntax & Type Check)
         run: cargo check --target x86_64-pc-windows-gnu
 
-      # 2. BUILD: Only compiles the heavy .exe on [beta] or [release] commits
+      # 2. BUILD: Fast debug .exe on normal commits, optimized release .exe on [beta]/[release]
       - name: Build Windows EXE
-        if: contains(github.event.head_commit.message, '[beta]') || contains(github.event.head_commit.message, '[release]')
-        run: cargo build --release --target x86_64-pc-windows-gnu
-
-      # 3. AFTER-TEST: Runs tests and verifies the .exe was actually generated
-      - name: After-Test (Unit Tests & Binary Check)
+        id: build
         run: |
-          cargo test
           if [[ "${{ github.event.head_commit.message }}" == *"[beta]"* || "${{ github.event.head_commit.message }}" == *"[release]"* ]]; then
-            test -s target/x86_64-pc-windows-gnu/release/rustbox.exe
-            echo "Verified: rustbox.exe exists and is non-empty!"
+            cargo build --release --target x86_64-pc-windows-gnu
+            echo "exe_path=target/x86_64-pc-windows-gnu/release/rustbox.exe" >> $GITHUB_OUTPUT
+          else
+            cargo build --target x86_64-pc-windows-gnu
+            echo "exe_path=target/x86_64-pc-windows-gnu/debug/rustbox.exe" >> $GITHUB_OUTPUT
           fi
 
+      # 3. AFTER-TEST: Run unit tests & verify the .exe isn't empty
+      - name: After-Test (Tests & Binary Check)
+        run: |
+          cargo test
+          test -s "${{ steps.build.outputs.exe_path }}"
+          echo "Verified: ${{ steps.build.outputs.exe_path }} is ready!"
+
+      # 4. ALWAYS UPLOAD ARTIFACT: Downloadable from the Actions tab on every push
+      - name: Upload Test EXE (Actions Artifact)
+        uses: actions/upload-artifact@v6
+        with:
+          name: rustbox-test-windows
+          path: ${{ steps.build.outputs.exe_path }}
+          if-no-files-found: error
+
+      # 5. PUBLIC RELEASE: Only runs on [beta] or [release] commits
       - name: Calculate Next Release Tag
         id: version
         if: contains(github.event.head_commit.message, '[beta]') || contains(github.event.head_commit.message, '[release]')
@@ -72,6 +86,6 @@ jobs:
           tag_name: ${{ steps.version.outputs.tag }}
           name: RustBox ${{ steps.version.outputs.tag }}
           prerelease: ${{ steps.version.outputs.prerelease }}
-          files: target/x86_64-pc-windows-gnu/release/rustbox.exe
+          files: ${{ steps.build.outputs.exe_path }}
           fail_on_unmatched_files: true
           generate_release_notes: true
