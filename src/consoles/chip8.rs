@@ -92,6 +92,10 @@ impl Chip8 {
 }
 
 impl Console for Chip8 {
+    fn name(&self) -> &'static str {
+        "CHIP-8"
+    }
+
     fn tick_frame(&mut self) {
         // Run ~10 instructions per 60Hz frame (~600Hz CPU clock)
         for _ in 0..10 {
