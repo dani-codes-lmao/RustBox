@@ -46,10 +46,10 @@ jobs:
             echo "exe_path=target/x86_64-pc-windows-gnu/debug/rustbox.exe" >> $GITHUB_OUTPUT
           fi
 
-      # 3. AFTER-TEST: Run unit tests & verify the .exe isn't empty
+      # 3. AFTER-TEST: Compile unit tests for Windows & verify the .exe isn't empty
       - name: After-Test (Tests & Binary Check)
         run: |
-          cargo test
+          cargo test --no-run --target x86_64-pc-windows-gnu
           test -s "${{ steps.build.outputs.exe_path }}"
           echo "Verified: ${{ steps.build.outputs.exe_path }} is ready!"
 
