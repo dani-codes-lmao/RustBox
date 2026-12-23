@@ -62,7 +62,7 @@ jobs:
           if-no-files-found: error
 
       # 5. PUBLIC RELEASE: Only runs on [beta] or [release] commits
-      - name: Calculate Next Release Tag
+      - name: Calculate Next Release Tag & Changelog
         id: version
         if: contains(github.event.head_commit.message, '[beta]') || contains(github.event.head_commit.message, '[release]')
         run: |
@@ -70,14 +70,34 @@ jobs:
           MSG="${{ github.event.head_commit.message }}"
 
           if [[ "$MSG" == *"[release]"* ]]; then
-            echo "tag=v${BASE_VER}" >> $GITHUB_OUTPUT
+            TAG="v${BASE_VER}"
             echo "prerelease=false" >> $GITHUB_OUTPUT
           else
             COUNT=$(git tag -l "v${BASE_VER}-beta*" | wc -l)
             NEXT=$((COUNT + 1))
-            echo "tag=v${BASE_VER}-beta${NEXT}" >> $GITHUB_OUTPUT
+            TAG="v${BASE_VER}-beta${NEXT}"
             echo "prerelease=true" >> $GITHUB_OUTPUT
           fi
+
+          echo "tag=${TAG}" >> $GITHUB_OUTPUT
+
+          # Grab commits since the last tag (or all commits if this is the first release)
+          PREV_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
+          if [ -z "$PREV_TAG" ]; then
+            COMMITS=$(git log --pretty=format:"* %s (%h)" --no-merges)
+          else
+            COMMITS=$(git log "${PREV_TAG}..HEAD" --pretty=format:"* %s (%h)" --no-merges)
+          fi
+
+          # Save formatted changelog to a file for the release description
+          {
+            echo "## What's Changed"
+            echo ""
+            echo "$COMMITS"
+            echo ""
+            echo "---"
+            echo "**Download \`rustbox.exe\` below to run on Windows.**"
+          } > release_notes.md
 
       - name: Publish GitHub Release
         if: steps.version.outputs.tag != ''
@@ -86,6 +106,6 @@ jobs:
           tag_name: ${{ steps.version.outputs.tag }}
           name: RustBox ${{ steps.version.outputs.tag }}
           prerelease: ${{ steps.version.outputs.prerelease }}
+          body_path: release_notes.md
           files: ${{ steps.build.outputs.exe_path }}
           fail_on_unmatched_files: true
-          generate_release_notes: true
