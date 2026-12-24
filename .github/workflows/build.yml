@@ -6,6 +6,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   build-windows:
@@ -111,7 +112,26 @@ jobs:
           path: dist/release/rustbox.exe
           if-no-files-found: error
 
-      # 7. CALCULATE NEXT RELEASE TAG & CHANGELOG ([beta], [betaL], [bugfix], [bugfixL], or [release])
+      # 7. SAVE NEWEST SUCCESSFUL BUILD LOG
+      - name: Save Build Log
+        if: success() && (contains(github.event.head_commit.message, '[beta]') || contains(github.event.head_commit.message, '[betaL]') || contains(github.event.head_commit.message, '[bugfix]') || contains(github.event.head_commit.message, '[bugfixL]') || contains(github.event.head_commit.message, '[release]'))
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          rm -f build.log
+          JOB_ID=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/jobs" --jq '.jobs[0].id')
+          {
+            echo "=== RustBox Successful Build Log ==="
+            echo "Run ID: ${{ github.run_id }}"
+            echo "Commit: ${{ github.sha }} - ${{ github.event.head_commit.message }}"
+            echo "Date (UTC): $(date -u '+%Y-%m-%d %H:%M:%S')"
+            echo ""
+            gh api "repos/${{ github.repository }}/actions/jobs/${JOB_ID}/logs" || true
+          } > build.log
+          test -s build.log
+          ls -lh build.log
+
+      # 8. CALCULATE NEXT RELEASE TAG & CHANGELOG ([beta], [betaL], [bugfix], [bugfixL], or [release])
       - name: Calculate Next Release Tag & Changelog
         id: version
         if: contains(github.event.head_commit.message, '[beta]') || contains(github.event.head_commit.message, '[betaL]') || contains(github.event.head_commit.message, '[bugfix]') || contains(github.event.head_commit.message, '[bugfixL]') || contains(github.event.head_commit.message, '[release]')
@@ -171,10 +191,10 @@ jobs:
             echo "$COMMITS"
             echo ""
             echo "---"
-            echo "**Download \`rustbox-windows.zip\` below, extract \`rustbox.exe\`, and run.**"
+            echo "**Download \`rustbox-windows.zip\` below, extract \`rustbox.exe\`, and run.** (Newest \`build.log\` is also attached.)"
           } > release_notes.md
 
-      # 8. PUBLISH GITHUB RELEASE
+      # 9. PUBLISH GITHUB RELEASE (attaches ONLY newest rustbox-windows.zip + build.log)
       - name: Publish GitHub Release
         if: steps.version.outputs.tag != ''
         uses: softprops/action-gh-release@v2
@@ -184,5 +204,7 @@ jobs:
           prerelease: ${{ steps.version.outputs.prerelease }}
           make_latest: ${{ steps.version.outputs.make_latest }}
           body_path: release_notes.md
-          files: rustbox-windows.zip
+          files: |
+            rustbox-windows.zip
+            build.log
           fail_on_unmatched_files: true
