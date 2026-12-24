@@ -1,3 +1,4 @@
+use super::apu::Apu;
 use super::timer::Timer;
 
 pub struct MemoryBus {
@@ -12,6 +13,7 @@ pub struct MemoryBus {
     pub ie: u8,
     pub keys: [bool; 16],
     pub timer: Timer,
+    pub apu: Apu,
 }
 
 impl MemoryBus {
@@ -34,6 +36,7 @@ impl MemoryBus {
             ie: 0,
             keys: [false; 16],
             timer: Timer::new(),
+            apu: Apu::new(),
         }
     }
 
@@ -79,6 +82,7 @@ impl MemoryBus {
             0xFF06 => self.timer.tma,
             0xFF07 => self.timer.tac | 0xF8,
             0xFF0F => self.io[0x0F] | 0xE0,
+            0xFF10..=0xFF3F => self.apu.read_byte(addr),
             0xFF01..=0xFF7F => self.io[(addr - 0xFF00) as usize],
             0xFF80..=0xFFFE => self.hram[(addr - 0xFF80) as usize],
             0xFFFF => self.ie,
@@ -102,6 +106,7 @@ impl MemoryBus {
             0xFF05 => self.timer.tima = val,
             0xFF06 => self.timer.tma = val,
             0xFF07 => self.timer.tac = val & 0x07,
+            0xFF10..=0xFF3F => self.apu.write_byte(addr, val),
             0xFF46 => {
                 let src_base = (val as u16) << 8;
                 for i in 0..0xA0u16 {
