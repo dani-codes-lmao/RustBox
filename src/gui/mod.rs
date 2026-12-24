@@ -3,23 +3,25 @@ mod controls;
 mod file_explorer;
 mod fpscap;
 mod fullscreen;
+mod layout;
 mod settings;
 
 use crate::audio::AudioOut;
-use crate::consoles::roms::load::{load_builtin, open_external_rom, LoadedRom};
-use crate::consoles::{chip8::Chip8, gameboy::GameBoy};
+use crate::consoles::roms::load::LoadedRom;
+use crate::consoles::{chip8::Chip8, gameboy::GameBoy, gameboycolor::GameBoyColor};
 use crate::core::Console;
 use controls::poll_keys;
 use eframe::egui;
-use file_explorer::render_builtin_explorer;
 use fullscreen::Fullscreen;
+use layout::{render_status_bar, render_top_bar, render_viewport};
 use settings::Settings;
 use std::time::Instant;
 
 #[derive(PartialEq, Clone, Copy)]
-enum ConsoleType {
+pub enum ConsoleType {
     Chip8,
     GameBoy,
+    GameBoyColor,
 }
 
 pub struct RustBoxApp {
@@ -71,7 +73,7 @@ impl RustBoxApp {
     fn apply_active_palette(&mut self) {
         let colors = match self.selected_console {
             ConsoleType::Chip8 => self.settings.chip8_palette.colors(),
-            ConsoleType::GameBoy => self.settings.gb_palette.colors(),
+            ConsoleType::GameBoy | ConsoleType::GameBoyColor => self.settings.gb_palette.colors(),
         };
         self.console.set_palette(colors);
     }
@@ -82,6 +84,7 @@ impl RustBoxApp {
         self.console = match target {
             ConsoleType::Chip8 => Box::new(Chip8::new()),
             ConsoleType::GameBoy => Box::new(GameBoy::new()),
+            ConsoleType::GameBoyColor => Box::new(GameBoyColor::new()),
         };
         self.apply_active_palette();
         self.texture = None;
@@ -94,6 +97,7 @@ impl RustBoxApp {
         match loaded.ext.as_str() {
             "ch8" => self.switch_console(ConsoleType::Chip8),
             "gb" => self.switch_console(ConsoleType::GameBoy),
+            "gbc" => self.switch_console(ConsoleType::GameBoyColor),
             _ => return,
         }
 
@@ -126,81 +130,46 @@ impl eframe::App for RustBoxApp {
         let dt = now.duration_since(self.last_frame_time).as_secs_f64();
         self.last_frame_time = now;
 
-        // Top & Bottom UI Bars
         if !self.fullscreen.active {
-            egui::TopBottomPanel::top("top_bar").show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.heading("📦 RustBox");
-                    ui.separator();
+            let actions = render_top_bar(
+                ctx,
+                self.paused,
+                self.selected_console,
+                &mut self.fullscreen,
+                &mut self.settings,
+            );
 
-                    if ui.button("📂 Load ROM").clicked() {
-                        if let Some(rom) = open_external_rom() {
-                            self.apply_loaded_rom(rom);
-                        }
-                    }
+            if let Some(rom) = actions.loaded_rom {
+                self.apply_loaded_rom(rom);
+            }
+            if actions.toggle_pause {
+                self.paused = !self.paused;
+                self.emu_accumulator = 0.0;
+                if self.paused {
+                    self.audio.clear();
+                }
+            }
+            if actions.reset {
+                self.reset_console();
+            }
+            if let Some(target) = actions.switch_console {
+                self.switch_console(target);
+            }
+            if actions.settings_changes.palette_changed {
+                self.apply_active_palette();
+            }
+            if actions.settings_changes.audio_changed {
+                self.settings.audio.apply(&self.audio);
+            }
 
-                    if let Some(rom) = render_builtin_explorer(ui) {
-                        self.apply_loaded_rom(load_builtin(rom));
-                    }
-
-                    let pause_label = if self.paused { "▶ Resume" } else { "⏸ Pause" };
-                    if ui.button(pause_label).clicked() {
-                        self.paused = !self.paused;
-                        self.emu_accumulator = 0.0;
-                        if self.paused {
-                            self.audio.clear();
-                        }
-                    }
-
-                    if ui.button("🔄 Reset").clicked() {
-                        self.reset_console();
-                    }
-
-                    self.fullscreen.render_button(ctx, ui);
-
-                    ui.separator();
-                    ui.label("Console:");
-
-                    if ui
-                        .selectable_label(self.selected_console == ConsoleType::Chip8, "CHIP-8")
-                        .clicked()
-                    {
-                        self.switch_console(ConsoleType::Chip8);
-                    }
-
-                    if ui
-                        .selectable_label(self.selected_console == ConsoleType::GameBoy, "Game Boy")
-                        .clicked()
-                    {
-                        self.switch_console(ConsoleType::GameBoy);
-                    }
-
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let changes = self.settings.render_menu(ui);
-                        if changes.palette_changed {
-                            self.apply_active_palette();
-                        }
-                        if changes.audio_changed {
-                            self.settings.audio.apply(&self.audio);
-                        }
-                    });
-                });
-            });
-
-            egui::TopBottomPanel::bottom("status_bar").show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(format!("Core: {}", self.console.name()));
-                    ui.separator();
-                    ui.label(format!("ROM: {}", self.rom_name));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let (w, h) = self.console.resolution();
-                        ui.label(format!("{}x{}", w, h));
-                    });
-                });
-            });
+            render_status_bar(
+                ctx,
+                self.console.name(),
+                &self.rom_name,
+                self.console.resolution(),
+            );
         }
 
-        // Delta-Locked Game Emulation Loop
         if !self.paused {
             let keys = poll_keys(ctx);
             self.console.set_keys(&keys);
@@ -241,15 +210,16 @@ impl eframe::App for RustBoxApp {
         }
 
         let (width, height) = self.console.resolution();
-        let fb = self.console.get_frame_buffer();
-
-        let pixels: Vec<egui::Color32> = fb
+        let pixels: Vec<egui::Color32> = self
+            .console
+            .get_frame_buffer()
             .iter()
             .map(|&px| {
-                let r = ((px >> 16) & 0xFF) as u8;
-                let g = ((px >> 8) & 0xFF) as u8;
-                let b = (px & 0xFF) as u8;
-                egui::Color32::from_rgb(r, g, b)
+                egui::Color32::from_rgb(
+                    ((px >> 16) & 0xFF) as u8,
+                    ((px >> 8) & 0xFF) as u8,
+                    (px & 0xFF) as u8,
+                )
             })
             .collect();
 
@@ -263,25 +233,7 @@ impl eframe::App for RustBoxApp {
         });
         texture.set(color_image, egui::TextureOptions::NEAREST);
 
-        // Center Viewport
-        egui::CentralPanel::default()
-            .frame(self.fullscreen.panel_frame(ctx))
-            .show(ctx, |ui| {
-                ui.centered_and_justified(|ui| {
-                    let available = ui.available_size();
-                    let aspect = width as f32 / height as f32;
-
-                    let mut display_w = available.x;
-                    let mut display_h = display_w / aspect;
-
-                    if display_h > available.y {
-                        display_h = available.y;
-                        display_w = display_h * aspect;
-                    }
-
-                    ui.image((texture.id(), egui::vec2(display_w, display_h)));
-                });
-            });
+        render_viewport(ctx, &self.fullscreen, texture, (width, height));
 
         self.settings.render_overlays(ctx, self.game_fps);
         ctx.request_repaint();
