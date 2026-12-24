@@ -6,12 +6,20 @@ pub fn render_builtin_explorer(ui: &mut egui::Ui) -> Option<&'static BuiltinRom>
     let mut selected_rom = None;
 
     ui.menu_button("📦 Built-in ROMs", |ui| {
-        ui.set_min_width(185.0);
+        ui.set_min_width(195.0);
 
         let gb_count = BUILTIN_ROMS.iter().filter(|r| r.ext == "gb").count();
         ui.menu_button(format!("📁 GB Files ({})", gb_count), |ui| {
             ui.set_min_width(220.0);
             if let Some(rom) = render_console_folder(ui, "gb") {
+                selected_rom = Some(rom);
+            }
+        });
+
+        let gbc_count = BUILTIN_ROMS.iter().filter(|r| r.ext == "gbc").count();
+        ui.menu_button(format!("📁 GBC Files ({})", gbc_count), |ui| {
+            ui.set_min_width(220.0);
+            if let Some(rom) = render_console_folder(ui, "gbc") {
                 selected_rom = Some(rom);
             }
         });
