@@ -1,12 +1,15 @@
 mod controls;
+mod file_explorer;
 mod fpscap;
 mod fullscreen;
 mod settings;
 
+use crate::consoles::roms::BuiltinRom;
 use crate::consoles::{chip8::Chip8, gameboy::GameBoy};
 use crate::core::Console;
 use controls::poll_keys;
 use eframe::egui;
+use file_explorer::render_builtin_explorer;
 use fullscreen::Fullscreen;
 use rfd::FileDialog;
 use settings::Settings;
@@ -102,6 +105,20 @@ impl RustBoxApp {
         }
     }
 
+    fn load_builtin_rom(&mut self, rom: &BuiltinRom) {
+        match rom.ext {
+            "ch8" => self.switch_console(ConsoleType::Chip8),
+            "gb" => self.switch_console(ConsoleType::GameBoy),
+            _ => return,
+        }
+
+        self.console.load_rom(rom.data);
+        self.last_rom_data = Some(rom.data.to_vec());
+        self.rom_name = format!("{} (Built-in)", rom.title);
+        self.paused = false;
+        self.emu_accumulator = 0.0;
+    }
+
     fn reset_console(&mut self) {
         let target = self.selected_console;
         let saved_rom = self.last_rom_data.clone();
@@ -124,6 +141,7 @@ impl eframe::App for RustBoxApp {
         let dt = now.duration_since(self.last_frame_time).as_secs_f64();
         self.last_frame_time = now;
 
+        // Top & Bottom UI Bars
         if !self.fullscreen.active {
             egui::TopBottomPanel::top("top_bar").show(ctx, |ui| {
                 ui.horizontal(|ui| {
@@ -132,6 +150,10 @@ impl eframe::App for RustBoxApp {
 
                     if ui.button("📂 Load ROM").clicked() {
                         self.open_rom_dialog();
+                    }
+
+                    if let Some(rom) = render_builtin_explorer(ui) {
+                        self.load_builtin_rom(rom);
                     }
 
                     let pause_label = if self.paused { "▶ Resume" } else { "⏸ Pause" };
@@ -184,6 +206,7 @@ impl eframe::App for RustBoxApp {
             });
         }
 
+        // Delta-Locked Game Emulation Loop
         if !self.paused {
             let keys = poll_keys(ctx);
             self.console.set_keys(&keys);
@@ -236,6 +259,7 @@ impl eframe::App for RustBoxApp {
         });
         texture.set(color_image, egui::TextureOptions::NEAREST);
 
+        // Center Viewport
         egui::CentralPanel::default()
             .frame(self.fullscreen.panel_frame(ctx))
             .show(ctx, |ui| {
