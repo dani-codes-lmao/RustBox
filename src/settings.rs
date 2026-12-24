@@ -95,7 +95,7 @@ impl Settings {
                     .fill(egui::Color32::from_rgba_unmultiplied(15, 18, 24, 210))
                     .rounding(egui::Rounding::same(6.0))
                     .stroke(egui::Stroke::new(
-                        1.0,
+                        1.0_f32,
                         egui::Color32::from_rgba_unmultiplied(80, 220, 140, 120),
                     ))
                     .inner_margin(egui::Margin::symmetric(10.0, 5.0))
