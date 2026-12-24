@@ -1,3 +1,4 @@
+mod apu;
 mod cpu;
 mod gpu;
 mod memory;
@@ -45,6 +46,7 @@ impl Console for GameBoy {
                 self.bus.write_byte(0xFF0F, if_reg | 0x04);
             }
             self.gpu.step(cycles, &mut self.bus);
+            self.bus.apu.step(cycles);
             cycles_this_frame += cycles;
         }
     }
@@ -69,5 +71,10 @@ impl Console for GameBoy {
 
     fn set_palette(&mut self, palette: [u32; 4]) {
         self.gpu.set_palette(palette);
+    }
+
+    fn drain_audio_samples(&mut self, sample_rate: u32, out: &mut Vec<f32>) {
+        self.bus.apu.set_sample_rate(sample_rate);
+        self.bus.apu.drain_samples(out);
     }
 }
