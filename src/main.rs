@@ -1,4 +1,4 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")] // Hides console popup on Windows
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod consoles;
 mod core;
@@ -8,6 +8,7 @@ use core::Console;
 use eframe::egui;
 use rfd::FileDialog;
 use std::fs;
+use std::time::Instant;
 
 #[derive(PartialEq, Clone, Copy)]
 enum ConsoleType {
@@ -22,6 +23,10 @@ struct RustBoxApp {
     paused: bool,
     rom_name: String,
     last_rom_data: Option<Vec<u8>>,
+    // Settings & FPS tracking
+    show_fps: bool,
+    last_frame_time: Instant,
+    fps: f32,
 }
 
 impl RustBoxApp {
@@ -33,6 +38,9 @@ impl RustBoxApp {
             paused: false,
             rom_name: "No ROM Loaded".to_string(),
             last_rom_data: None,
+            show_fps: false,
+            last_frame_time: Instant::now(),
+            fps: 60.0,
         }
     }
 
@@ -120,10 +128,18 @@ impl RustBoxApp {
 
 impl eframe::App for RustBoxApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        // Keep running smoothly at 60 FPS
+        // Calculate smoothed FPS
+        let now = Instant::now();
+        let dt = now.duration_since(self.last_frame_time).as_secs_f32();
+        self.last_frame_time = now;
+        if dt > 0.0 {
+            let instant_fps = 1.0 / dt;
+            self.fps = self.fps * 0.9 + instant_fps * 0.1;
+        }
+
         ctx.request_repaint();
 
-        // 1. Top Navigation & Console Switcher Bar
+        // 1. Top Navigation, Console Switcher & Settings Bar
         egui::TopBottomPanel::top("top_bar").show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.heading("📦 RustBox");
@@ -158,6 +174,14 @@ impl eframe::App for RustBoxApp {
                 {
                     self.switch_console(ConsoleType::GameBoy);
                 }
+
+                // Right-aligned Settings dropdown button
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.menu_button("⚙ Settings", |ui| {
+                        ui.set_min_width(140.0);
+                        ui.checkbox(&mut self.show_fps, "Show FPS");
+                    });
+                });
             });
         });
 
@@ -184,7 +208,6 @@ impl eframe::App for RustBoxApp {
         let (width, height) = self.console.resolution();
         let fb = self.console.get_frame_buffer();
 
-        // Convert 0x00RRGGBB u32 pixels to egui ColorImage
         let pixels: Vec<egui::Color32> = fb
             .iter()
             .map(|&px| {
@@ -200,13 +223,12 @@ impl eframe::App for RustBoxApp {
             pixels,
         };
 
-        // TextureOptions::NEAREST ensures razor-sharp retro pixels without blur
         let texture = self.texture.get_or_insert_with(|| {
             ctx.load_texture("emu_screen", color_image.clone(), egui::TextureOptions::NEAREST)
         });
         texture.set(color_image, egui::TextureOptions::NEAREST);
 
-        // 4. Center Viewport (Auto-scales to fit window while preserving aspect ratio)
+        // 4. Center Viewport
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.centered_and_justified(|ui| {
                 let available = ui.available_size();
@@ -223,11 +245,36 @@ impl eframe::App for RustBoxApp {
                 ui.image((texture.id(), egui::vec2(display_w, display_h)));
             });
         });
+
+        // 5. Modern Floating FPS HUD Pill (when toggled on in Settings)
+        if self.show_fps {
+            egui::Area::new(egui::Id::new("fps_hud"))
+                .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-16.0, 44.0))
+                .interactable(false)
+                .show(ctx, |ui| {
+                    egui::Frame::none()
+                        .fill(egui::Color32::from_rgba_unmultiplied(15, 18, 24, 210))
+                        .rounding(egui::Rounding::same(6.0))
+                        .stroke(egui::Stroke::new(
+                            1.0,
+                            egui::Color32::from_rgba_unmultiplied(80, 220, 140, 120),
+                        ))
+                        .inner_margin(egui::Margin::symmetric(10.0, 5.0))
+                        .show(ui, |ui| {
+                            ui.label(
+                                egui::RichText::new(format!("⚡ {:.0} FPS", self.fps))
+                                    .monospace()
+                                    .strong()
+                                    .size(13.0)
+                                    .color(egui::Color32::from_rgb(100, 240, 160)),
+                            );
+                        });
+                });
+        }
     }
 }
 
 fn main() {
-    // Write any panic to a log file since windows_subsystem hides console output
     std::panic::set_hook(Box::new(|info| {
         let _ = std::fs::write("rustbox_error.txt", format!("Crash:\n{}", info));
     }));
