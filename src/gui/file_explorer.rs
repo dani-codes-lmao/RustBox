@@ -1,45 +1,177 @@
 use crate::consoles::roms::{BuiltinRom, BUILTIN_ROMS};
 use eframe::egui;
 
-/// Renders the "📦 Built-in ROMs" folder explorer dropdown and returns the clicked ROM (if any).
-pub fn render_builtin_explorer(ui: &mut egui::Ui) -> Option<&'static BuiltinRom> {
-    let mut selected_rom = None;
-
-    ui.menu_button("📦 Built-in ROMs", |ui| {
-        ui.set_min_width(195.0);
-
-        let gb_count = BUILTIN_ROMS.iter().filter(|r| r.ext == "gb").count();
-        ui.menu_button(format!("📁 GB Files ({})", gb_count), |ui| {
-            ui.set_min_width(260.0);
-            if let Some(rom) = render_console_folder(ui, "gb") {
-                selected_rom = Some(rom);
-            }
-        });
-
-        let gbc_count = BUILTIN_ROMS.iter().filter(|r| r.ext == "gbc").count();
-        ui.menu_button(format!("📁 GBC Files ({})", gbc_count), |ui| {
-            ui.set_min_width(260.0);
-            if let Some(rom) = render_console_folder(ui, "gbc") {
-                selected_rom = Some(rom);
-            }
-        });
-
-        let ch8_count = BUILTIN_ROMS.iter().filter(|r| r.ext == "ch8").count();
-        ui.menu_button(format!("📁 CHIP-8 Files ({})", ch8_count), |ui| {
-            ui.set_min_width(260.0);
-            if let Some(rom) = render_console_folder(ui, "ch8") {
-                selected_rom = Some(rom);
-            }
-        });
-    });
-
-    selected_rom
+#[derive(PartialEq, Clone, Copy)]
+pub enum RomSort {
+    NameAsc,
+    NameDesc,
+    SizeDesc,
+    SizeAsc,
 }
 
-fn render_rom_row(ui: &mut egui::Ui, rom: &'static BuiltinRom) -> bool {
+impl RomSort {
+    pub fn label(&self) -> &'static str {
+        match self {
+            RomSort::NameAsc => "A → Z",
+            RomSort::NameDesc => "Z → A",
+            RomSort::SizeDesc => "Largest → Smallest",
+            RomSort::SizeAsc => "Smallest → Largest",
+        }
+    }
+
+    pub fn sort_roms(&self, list: &mut [&'static BuiltinRom]) {
+        match self {
+            RomSort::NameAsc => {
+                list.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
+            }
+            RomSort::NameDesc => {
+                list.sort_by(|a, b| b.title.to_lowercase().cmp(&a.title.to_lowercase()))
+            }
+            RomSort::SizeDesc => list.sort_by(|a, b| {
+                b.raw_size
+                    .cmp(&a.raw_size)
+                    .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
+            }),
+            RomSort::SizeAsc => list.sort_by(|a, b| {
+                a.raw_size
+                    .cmp(&b.raw_size)
+                    .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
+            }),
+        }
+    }
+}
+
+pub struct RomExplorer {
+    pub search_query: String,
+    pub sort_mode: RomSort,
+}
+
+impl RomExplorer {
+    pub fn new() -> Self {
+        Self {
+            search_query: String::new(),
+            sort_mode: RomSort::NameAsc,
+        }
+    }
+
+    /// Renders the "📦 Built-in ROMs" folder explorer dropdown and returns the clicked ROM (if any).
+    pub fn render(&mut self, ui: &mut egui::Ui) -> Option<&'static BuiltinRom> {
+        let mut selected_rom = None;
+
+        ui.menu_button("📦 Built-in ROMs", |ui| {
+            ui.set_min_width(290.0);
+
+            // Search bar + clear button
+            ui.horizontal(|ui| {
+                ui.label("🔍");
+                let text_edit = egui::TextEdit::singleline(&mut self.search_query)
+                    .hint_text("Search all ROMs...")
+                    .desired_width(210.0);
+                ui.add(text_edit);
+
+                if !self.search_query.is_empty() && ui.small_button("✖").clicked() {
+                    self.search_query.clear();
+                }
+            });
+
+            // Sort selector
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new("Sort:").weak().size(12.0));
+                let modes = [
+                    RomSort::NameAsc,
+                    RomSort::NameDesc,
+                    RomSort::SizeDesc,
+                    RomSort::SizeAsc,
+                ];
+                egui::ComboBox::from_id_salt("rom_sort_combo")
+                    .selected_text(self.sort_mode.label())
+                    .width(160.0)
+                    .show_ui(ui, |ui| {
+                        for mode in modes {
+                            ui.selectable_value(&mut self.sort_mode, mode, mode.label());
+                        }
+                    });
+            });
+
+            ui.separator();
+
+            let query = self.search_query.trim().to_lowercase();
+            if !query.is_empty() {
+                // Live filtered search across all consoles & folders
+                let mut matches: Vec<&'static BuiltinRom> = BUILTIN_ROMS
+                    .iter()
+                    .filter(|r| {
+                        r.title.to_lowercase().contains(&query)
+                            || r.ext.to_lowercase().contains(&query)
+                            || r.folder.to_lowercase().contains(&query)
+                    })
+                    .collect();
+
+                self.sort_mode.sort_roms(&mut matches);
+
+                if matches.is_empty() {
+                    ui.label(
+                        egui::RichText::new(format!("No ROMs matching \"{}\"", self.search_query))
+                            .weak()
+                            .italics(),
+                    );
+                } else {
+                    ui.label(
+                        egui::RichText::new(format!("{} result(s)", matches.len()))
+                            .weak()
+                            .size(11.0),
+                    );
+                    egui::ScrollArea::vertical().max_height(380.0).show(ui, |ui| {
+                        for rom in matches {
+                            if render_rom_row(ui, rom, true) {
+                                selected_rom = Some(rom);
+                                ui.close_menu();
+                            }
+                        }
+                    });
+                }
+                return;
+            }
+
+            // Standard console folder tree when search bar is empty
+            let gb_count = BUILTIN_ROMS.iter().filter(|r| r.ext == "gb").count();
+            ui.menu_button(format!("📁 GB Files ({})", gb_count), |ui| {
+                ui.set_min_width(275.0);
+                if let Some(rom) = render_console_folder(ui, "gb", self.sort_mode) {
+                    selected_rom = Some(rom);
+                }
+            });
+
+            let gbc_count = BUILTIN_ROMS.iter().filter(|r| r.ext == "gbc").count();
+            ui.menu_button(format!("📁 GBC Files ({})", gbc_count), |ui| {
+                ui.set_min_width(275.0);
+                if let Some(rom) = render_console_folder(ui, "gbc", self.sort_mode) {
+                    selected_rom = Some(rom);
+                }
+            });
+
+            let ch8_count = BUILTIN_ROMS.iter().filter(|r| r.ext == "ch8").count();
+            ui.menu_button(format!("📁 CHIP-8 Files ({})", ch8_count), |ui| {
+                ui.set_min_width(275.0);
+                if let Some(rom) = render_console_folder(ui, "ch8", self.sort_mode) {
+                    selected_rom = Some(rom);
+                }
+            });
+        });
+
+        selected_rom
+    }
+}
+
+fn render_rom_row(ui: &mut egui::Ui, rom: &'static BuiltinRom, show_ext_badge: bool) -> bool {
     let mut clicked = false;
     ui.horizontal(|ui| {
-        if ui.button(format!("🎮 {}", rom.title)).clicked() {
+        let label = if show_ext_badge {
+            format!("🎮 [{}] {}", rom.ext.to_uppercase(), rom.title)
+        } else {
+            format!("🎮 {}", rom.title)
+        };
+        if ui.button(label).clicked() {
             clicked = true;
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -54,9 +186,13 @@ fn render_rom_row(ui: &mut egui::Ui, rom: &'static BuiltinRom) -> bool {
     clicked
 }
 
-fn render_console_folder(ui: &mut egui::Ui, ext: &str) -> Option<&'static BuiltinRom> {
+fn render_console_folder(
+    ui: &mut egui::Ui,
+    ext: &str,
+    sort_mode: RomSort,
+) -> Option<&'static BuiltinRom> {
     let mut selected = None;
-    let roms: Vec<&BuiltinRom> = BUILTIN_ROMS.iter().filter(|r| r.ext == ext).collect();
+    let roms: Vec<&'static BuiltinRom> = BUILTIN_ROMS.iter().filter(|r| r.ext == ext).collect();
 
     if roms.is_empty() {
         ui.label(egui::RichText::new("(Empty folder)").weak().italics());
@@ -73,12 +209,15 @@ fn render_console_folder(ui: &mut egui::Ui, ext: &str) -> Option<&'static Builti
 
     // 1. Subfolders first
     for folder in folders {
-        let folder_roms: Vec<&&BuiltinRom> = roms.iter().filter(|r| r.folder == folder).collect();
+        let mut folder_roms: Vec<&'static BuiltinRom> =
+            roms.iter().copied().filter(|r| r.folder == folder).collect();
+        sort_mode.sort_roms(&mut folder_roms);
+
         ui.menu_button(format!("📁 {} ({})", folder, folder_roms.len()), |ui| {
-            ui.set_min_width(260.0);
+            ui.set_min_width(275.0);
             egui::ScrollArea::vertical().max_height(380.0).show(ui, |ui| {
-                for rom in folder_roms {
-                    if render_rom_row(ui, *rom) {
+                for rom in &folder_roms {
+                    if render_rom_row(ui, *rom, false) {
                         selected = Some(*rom);
                         ui.close_menu();
                     }
@@ -92,9 +231,13 @@ fn render_console_folder(ui: &mut egui::Ui, ext: &str) -> Option<&'static Builti
     }
 
     // 2. Root files in this console folder
+    let mut root_roms: Vec<&'static BuiltinRom> =
+        roms.iter().copied().filter(|r| r.folder.is_empty()).collect();
+    sort_mode.sort_roms(&mut root_roms);
+
     egui::ScrollArea::vertical().max_height(400.0).show(ui, |ui| {
-        for rom in roms.iter().filter(|r| r.folder.is_empty()) {
-            if render_rom_row(ui, *rom) {
+        for rom in &root_roms {
+            if render_rom_row(ui, *rom, false) {
                 selected = Some(*rom);
                 ui.close_menu();
             }
