@@ -1,8 +1,8 @@
-mod apu;
+pub mod apu;
 mod cpu;
 mod gpu;
 mod memory;
-mod timer;
+pub mod timer;
 
 use crate::core::Console;
 use cpu::Cpu;
