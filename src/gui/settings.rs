@@ -1,6 +1,7 @@
 use super::audiocontrols::AudioControls;
 use super::controls::render_controls_window;
 use super::fpscap::{render_fps_hud, FpsCap};
+use super::resource_monitor::ResourceMonitor;
 use eframe::egui;
 
 #[derive(PartialEq, Clone, Copy)]
@@ -62,6 +63,7 @@ impl Chip8Palette {
 pub struct Settings {
     pub show_fps: bool,
     pub show_controls: bool,
+    pub resource_monitor: ResourceMonitor,
     pub audio: AudioControls,
     pub fps_cap: FpsCap,
     pub gb_palette: GbPalette,
@@ -78,6 +80,7 @@ impl Settings {
         Self {
             show_fps: false,
             show_controls: false,
+            resource_monitor: ResourceMonitor::new(),
             audio: AudioControls::new(),
             fps_cap: FpsCap::Fps60,
             gb_palette: GbPalette::ClassicGreen,
@@ -92,8 +95,9 @@ impl Settings {
         };
 
         ui.menu_button("⚙ Settings", |ui| {
-            ui.set_min_width(220.0);
+            ui.set_min_width(225.0);
             ui.checkbox(&mut self.show_fps, "Show Game FPS");
+            self.resource_monitor.render_menu_controls(ui);
             ui.checkbox(&mut self.show_controls, "Controls Guide");
             ui.separator();
 
@@ -153,6 +157,7 @@ impl Settings {
 
     pub fn render_overlays(&mut self, ctx: &egui::Context, game_fps: f32) {
         render_fps_hud(ctx, self.show_fps, game_fps);
+        self.resource_monitor.render(ctx, self.show_fps);
         render_controls_window(ctx, &mut self.show_controls);
     }
 }
