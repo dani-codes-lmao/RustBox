@@ -4,36 +4,40 @@ use std::path::Path;
 
 fn main() {
     println!("cargo:rerun-if-changed=src/consoles/gameboy/roms");
+    println!("cargo:rerun-if-changed=src/consoles/chip8/roms");
 
     let out_dir = env::var("OUT_DIR").unwrap();
     let dest_path = Path::new(&out_dir).join("generated_roms.rs");
 
-    let roms_dir = Path::new("src/consoles/gameboy/roms");
-    let mut games = Vec::new();
-    let mut tests = Vec::new();
+    let mut entries = Vec::new();
 
-    if roms_dir.exists() {
-        collect_roms(roms_dir, roms_dir, &mut games, &mut tests);
-    }
+    collect_console_roms(
+        "gb",
+        Path::new("src/consoles/gameboy/roms"),
+        Path::new("src/consoles/gameboy/roms"),
+        &mut entries,
+    );
 
-    games.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
-    tests.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
+    collect_console_roms(
+        "ch8",
+        Path::new("src/consoles/chip8/roms"),
+        Path::new("src/consoles/chip8/roms"),
+        &mut entries,
+    );
+
+    // Sort by console -> folder -> title
+    entries.sort_by(|a, b| {
+        a.0.cmp(b.0)
+            .then_with(|| a.1.to_lowercase().cmp(&b.1.to_lowercase()))
+            .then_with(|| a.2.to_lowercase().cmp(&b.2.to_lowercase()))
+    });
 
     let mut code = String::new();
-    code.push_str("pub const BUILTIN_GB_ROMS: &[BuiltinRom] = &[\n");
-    for (title, rel_path) in &games {
+    code.push_str("pub const BUILTIN_ROMS: &[BuiltinRom] = &[\n");
+    for (ext, folder, title, full_rel_path) in &entries {
         code.push_str(&format!(
-            "    BuiltinRom {{ title: {:?}, data: include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/src/consoles/gameboy/roms/{}\")) }},\n",
-            title, rel_path
-        ));
-    }
-    code.push_str("];\n\n");
-
-    code.push_str("pub const BUILTIN_GB_TESTS: &[BuiltinRom] = &[\n");
-    for (title, rel_path) in &tests {
-        code.push_str(&format!(
-            "    BuiltinRom {{ title: {:?}, data: include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/src/consoles/gameboy/roms/{}\")) }},\n",
-            title, rel_path
+            "    BuiltinRom {{ ext: {:?}, folder: {:?}, title: {:?}, data: include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/{}\")) }},\n",
+            ext, folder, title, full_rel_path
         ));
     }
     code.push_str("];\n");
@@ -41,35 +45,38 @@ fn main() {
     fs::write(&dest_path, code).unwrap();
 }
 
-fn collect_roms(
+fn collect_console_roms(
+    target_ext: &'static str,
     base: &Path,
     dir: &Path,
-    games: &mut Vec<(String, String)>,
-    tests: &mut Vec<(String, String)>,
+    out: &mut Vec<(&'static str, String, String, String)>,
 ) {
-    let Ok(entries) = fs::read_dir(dir) else { return };
-    for entry in entries.flatten() {
+    if !dir.exists() {
+        return;
+    }
+
+    let Ok(read_dir) = fs::read_dir(dir) else { return };
+    for entry in read_dir.flatten() {
         let path = entry.path();
         if path.is_dir() {
-            collect_roms(base, &path, games, tests);
+            collect_console_roms(target_ext, base, &path, out);
         } else if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
-            if ext.eq_ignore_ascii_case("gb") {
+            if ext.eq_ignore_ascii_case(target_ext) {
                 let title = path
                     .file_stem()
                     .and_then(|s| s.to_str())
                     .unwrap_or("Unknown")
                     .to_string();
-                let rel = path
-                    .strip_prefix(base)
-                    .unwrap()
-                    .to_string_lossy()
-                    .replace('\\', "/");
 
-                if rel.starts_with("tests/") {
-                    tests.push((title, rel));
-                } else {
-                    games.push((title, rel));
-                }
+                let rel_to_roms = path.strip_prefix(base).unwrap();
+                let folder = rel_to_roms
+                    .parent()
+                    .map(|p| p.to_string_lossy().replace('\\', "/"))
+                    .unwrap_or_default();
+
+                let manifest_rel = path.to_string_lossy().replace('\\', "/");
+
+                out.push((target_ext, folder, title, manifest_rel));
             }
         }
     }
