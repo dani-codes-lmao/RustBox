@@ -9,6 +9,11 @@ pub trait Console {
     fn set_keys(&mut self, keys: &[bool; 16]);
     fn load_rom(&mut self, data: &[u8]);
 
-    /// Optional 4-shade color palette override (used by Game Boy)
+    /// Optional color palette override (4 shades for GB; [bg, fg, _, _] for CHIP-8)
     fn set_palette(&mut self, _palette: [u32; 4]) {}
+
+    /// Returns true while a simple buzzer/tone should sound (used by CHIP-8)
+    fn is_audio_active(&self) -> bool {
+        false
+    }
 }
