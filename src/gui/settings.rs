@@ -30,11 +30,40 @@ impl GbPalette {
     }
 }
 
+#[derive(PartialEq, Clone, Copy)]
+pub enum Chip8Palette {
+    ClassicBW,
+    PhosphorGreen,
+    AmberTerminal,
+    CyberBlue,
+}
+
+impl Chip8Palette {
+    pub fn label(&self) -> &'static str {
+        match self {
+            Chip8Palette::ClassicBW => "Classic White & Black",
+            Chip8Palette::PhosphorGreen => "Phosphor Green",
+            Chip8Palette::AmberTerminal => "Amber Terminal",
+            Chip8Palette::CyberBlue => "Cyber Blue",
+        }
+    }
+
+    pub fn colors(&self) -> [u32; 4] {
+        match self {
+            Chip8Palette::ClassicBW => [0x000000, 0xFFFFFF, 0, 0],
+            Chip8Palette::PhosphorGreen => [0x071A07, 0x33FF33, 0, 0],
+            Chip8Palette::AmberTerminal => [0x1A0D00, 0xFFB000, 0, 0],
+            Chip8Palette::CyberBlue => [0x061024, 0x38BDF8, 0, 0],
+        }
+    }
+}
+
 pub struct Settings {
     pub show_fps: bool,
     pub show_controls: bool,
     pub fps_cap: FpsCap,
     pub gb_palette: GbPalette,
+    pub chip8_palette: Chip8Palette,
 }
 
 impl Settings {
@@ -44,6 +73,7 @@ impl Settings {
             show_controls: false,
             fps_cap: FpsCap::Fps60,
             gb_palette: GbPalette::ClassicGreen,
+            chip8_palette: Chip8Palette::ClassicBW,
         }
     }
 
@@ -51,12 +81,35 @@ impl Settings {
         let mut palette_changed = false;
 
         ui.menu_button("⚙ Settings", |ui| {
-            ui.set_min_width(190.0);
+            ui.set_min_width(210.0);
             ui.checkbox(&mut self.show_fps, "Show Game FPS");
             ui.checkbox(&mut self.show_controls, "Controls Guide");
             ui.separator();
 
             self.fps_cap.render_submenu(ui);
+
+            ui.menu_button(
+                format!("CHIP-8 Theme: {}", self.chip8_palette.label()),
+
+                |ui| {
+                    let palettes = [
+                        Chip8Palette::ClassicBW,
+                        Chip8Palette::PhosphorGreen,
+                        Chip8Palette::AmberTerminal,
+                        Chip8Palette::CyberBlue,
+                    ];
+                    for pal in palettes {
+                        if ui
+                            .selectable_label(self.chip8_palette == pal, pal.label())
+                            .clicked()
+                        {
+                            self.chip8_palette = pal;
+                            palette_changed = true;
+                            ui.close_menu();
+                        }
+                    }
+                },
+            );
 
             ui.menu_button(format!("GB Palette: {}", self.gb_palette.label()), |ui| {
                 let palettes = [
