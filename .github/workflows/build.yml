@@ -80,10 +80,10 @@ jobs:
           path: dist/release/rustbox.exe
           if-no-files-found: error
 
-      # 6. CALCULATE NEXT RELEASE TAG & CHANGELOG ([bugfix], [beta], or [release])
+           # 6. CALCULATE NEXT RELEASE TAG & CHANGELOG ([beta], [betaL], [bugfix], [bugfixL], or [release])
       - name: Calculate Next Release Tag & Changelog
         id: version
-        if: contains(github.event.head_commit.message, '[bugfix]') || contains(github.event.head_commit.message, '[beta]') || contains(github.event.head_commit.message, '[release]')
+        if: contains(github.event.head_commit.message, '[beta]') || contains(github.event.head_commit.message, '[betaL]') || contains(github.event.head_commit.message, '[bugfix]') || contains(github.event.head_commit.message, '[bugfixL]') || contains(github.event.head_commit.message, '[release]')
         run: |
           BASE_VER=$(grep '^version =' Cargo.toml | head -n1 | cut -d '"' -f2)
           MSG="${{ github.event.head_commit.message }}"
@@ -91,19 +91,35 @@ jobs:
           if [[ "$MSG" == *"[release]"* ]]; then
             TAG="v${BASE_VER}"
             echo "prerelease=false" >> $GITHUB_OUTPUT
-            # Roll up all commits since the last full release
+            echo "make_latest=true" >> $GITHUB_OUTPUT
             PREV_TAG=$(git tag -l "v*" --sort=-creatordate | grep -v -- "-beta" | grep -v -- "-bugfix" | head -n1 || echo "")
+          elif [[ "$MSG" == *"[bugfixL]"* ]]; then
+            COUNT=$(git tag -l "v${BASE_VER}-bugfix*" | wc -l)
+            NEXT=$((COUNT + 1))
+            TAG="v${BASE_VER}-bugfix${NEXT}"
+            echo "prerelease=false" >> $GITHUB_OUTPUT
+            echo "make_latest=true" >> $GITHUB_OUTPUT
+            PREV_TAG=$(git tag -l "v*" --sort=-creatordate | head -n1 || echo "")
           elif [[ "$MSG" == *"[bugfix]"* ]]; then
             COUNT=$(git tag -l "v${BASE_VER}-bugfix*" | wc -l)
             NEXT=$((COUNT + 1))
             TAG="v${BASE_VER}-bugfix${NEXT}"
             echo "prerelease=true" >> $GITHUB_OUTPUT
+            echo "make_latest=false" >> $GITHUB_OUTPUT
+            PREV_TAG=$(git tag -l "v*" --sort=-creatordate | head -n1 || echo "")
+          elif [[ "$MSG" == *"[betaL]"* ]]; then
+            COUNT=$(git tag -l "v${BASE_VER}-beta*" | wc -l)
+            NEXT=$((COUNT + 1))
+            TAG="v${BASE_VER}-beta${NEXT}"
+            echo "prerelease=false" >> $GITHUB_OUTPUT
+            echo "make_latest=true" >> $GITHUB_OUTPUT
             PREV_TAG=$(git tag -l "v*" --sort=-creatordate | head -n1 || echo "")
           else
             COUNT=$(git tag -l "v${BASE_VER}-beta*" | wc -l)
             NEXT=$((COUNT + 1))
             TAG="v${BASE_VER}-beta${NEXT}"
             echo "prerelease=true" >> $GITHUB_OUTPUT
+            echo "make_latest=false" >> $GITHUB_OUTPUT
             PREV_TAG=$(git tag -l "v*" --sort=-creatordate | head -n1 || echo "")
           fi
 
@@ -132,6 +148,7 @@ jobs:
           tag_name: ${{ steps.version.outputs.tag }}
           name: RustBox ${{ steps.version.outputs.tag }}
           prerelease: ${{ steps.version.outputs.prerelease }}
+          make_latest: ${{ steps.version.outputs.make_latest }}
           body_path: release_notes.md
           files: rustbox-windows.zip
           fail_on_unmatched_files: true
