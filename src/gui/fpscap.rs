@@ -57,10 +57,16 @@ impl FpsCap {
     }
 }
 
-pub fn render_fps_hud(ctx: &egui::Context, show: bool, game_fps: f32) {
+pub fn render_fps_hud(ctx: &egui::Context, show: bool, rom_loaded: bool, game_fps: f32) {
     if !show {
         return;
     }
+
+    let text = if !rom_loaded {
+        "⚡ Idle".to_string()
+    } else {
+        format!("⚡ {:.0} FPS", game_fps)
+    };
 
     egui::Area::new(egui::Id::new("fps_hud"))
         .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-16.0, 44.0))
@@ -77,7 +83,7 @@ pub fn render_fps_hud(ctx: &egui::Context, show: bool, game_fps: f32) {
                 .show(ui, |ui| {
                     ui.add(
                         egui::Label::new(
-                            egui::RichText::new(format!("⚡ {:.0} FPS", game_fps))
+                            egui::RichText::new(text)
                                 .monospace()
                                 .strong()
                                 .size(13.0)
