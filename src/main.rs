@@ -2,9 +2,7 @@
 
 mod consoles;
 mod core;
-mod fullscreen;
 mod gui;
-mod settings;
 
 use eframe::egui;
 use gui::RustBoxApp;
@@ -18,7 +16,7 @@ fn main() {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([900.0, 650.0])
             .with_title("RustBox Multi-Console Emulator"),
-        vsync: false,
+        vsync: true,
         ..Default::default()
     };
 
