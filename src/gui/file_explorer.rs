@@ -10,7 +10,7 @@ pub fn render_builtin_explorer(ui: &mut egui::Ui) -> Option<&'static BuiltinRom>
 
         let gb_count = BUILTIN_ROMS.iter().filter(|r| r.ext == "gb").count();
         ui.menu_button(format!("📁 GB Files ({})", gb_count), |ui| {
-            ui.set_min_width(220.0);
+            ui.set_min_width(260.0);
             if let Some(rom) = render_console_folder(ui, "gb") {
                 selected_rom = Some(rom);
             }
@@ -18,7 +18,7 @@ pub fn render_builtin_explorer(ui: &mut egui::Ui) -> Option<&'static BuiltinRom>
 
         let gbc_count = BUILTIN_ROMS.iter().filter(|r| r.ext == "gbc").count();
         ui.menu_button(format!("📁 GBC Files ({})", gbc_count), |ui| {
-            ui.set_min_width(220.0);
+            ui.set_min_width(260.0);
             if let Some(rom) = render_console_folder(ui, "gbc") {
                 selected_rom = Some(rom);
             }
@@ -26,7 +26,7 @@ pub fn render_builtin_explorer(ui: &mut egui::Ui) -> Option<&'static BuiltinRom>
 
         let ch8_count = BUILTIN_ROMS.iter().filter(|r| r.ext == "ch8").count();
         ui.menu_button(format!("📁 CHIP-8 Files ({})", ch8_count), |ui| {
-            ui.set_min_width(220.0);
+            ui.set_min_width(260.0);
             if let Some(rom) = render_console_folder(ui, "ch8") {
                 selected_rom = Some(rom);
             }
@@ -34,6 +34,24 @@ pub fn render_builtin_explorer(ui: &mut egui::Ui) -> Option<&'static BuiltinRom>
     });
 
     selected_rom
+}
+
+fn render_rom_row(ui: &mut egui::Ui, rom: &'static BuiltinRom) -> bool {
+    let mut clicked = false;
+    ui.horizontal(|ui| {
+        if ui.button(format!("🎮 {}", rom.title)).clicked() {
+            clicked = true;
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.label(
+                egui::RichText::new(rom.formatted_size())
+                    .monospace()
+                    .size(11.0)
+                    .weak(),
+            );
+        });
+    });
+    clicked
 }
 
 fn render_console_folder(ui: &mut egui::Ui, ext: &str) -> Option<&'static BuiltinRom> {
@@ -57,10 +75,10 @@ fn render_console_folder(ui: &mut egui::Ui, ext: &str) -> Option<&'static Builti
     for folder in folders {
         let folder_roms: Vec<&&BuiltinRom> = roms.iter().filter(|r| r.folder == folder).collect();
         ui.menu_button(format!("📁 {} ({})", folder, folder_roms.len()), |ui| {
-            ui.set_min_width(200.0);
+            ui.set_min_width(260.0);
             egui::ScrollArea::vertical().max_height(380.0).show(ui, |ui| {
                 for rom in folder_roms {
-                    if ui.button(format!("🎮 {}", rom.title)).clicked() {
+                    if render_rom_row(ui, *rom) {
                         selected = Some(*rom);
                         ui.close_menu();
                     }
@@ -76,7 +94,7 @@ fn render_console_folder(ui: &mut egui::Ui, ext: &str) -> Option<&'static Builti
     // 2. Root files in this console folder
     egui::ScrollArea::vertical().max_height(400.0).show(ui, |ui| {
         for rom in roms.iter().filter(|r| r.folder.is_empty()) {
-            if ui.button(format!("🎮 {}", rom.title)).clicked() {
+            if render_rom_row(ui, *rom) {
                 selected = Some(*rom);
                 ui.close_menu();
             }
