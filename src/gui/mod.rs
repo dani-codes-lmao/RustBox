@@ -45,10 +45,14 @@ impl RustBoxApp {
         let mut console: Box<dyn Console> = Box::new(Chip8::new());
         console.set_palette(settings.chip8_palette.colors());
 
+        let audio = AudioOut::new();
+        audio.set_volume(settings.volume);
+        audio.set_muted(settings.muted);
+
         Self {
             selected_console: ConsoleType::Chip8,
             console,
-            audio: AudioOut::new(),
+            audio,
             audio_scratch: Vec::with_capacity(4096),
             texture: None,
             paused: false,
@@ -172,8 +176,13 @@ impl eframe::App for RustBoxApp {
                     }
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if self.settings.render_menu(ui) {
+                        let changes = self.settings.render_menu(ui);
+                        if changes.palette_changed {
                             self.apply_active_palette();
+                        }
+                        if changes.audio_changed {
+                            self.audio.set_volume(self.settings.volume);
+                            self.audio.set_muted(self.settings.muted);
                         }
                     });
                 });
