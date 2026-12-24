@@ -136,9 +136,17 @@ impl eframe::App for RustBoxApp {
             self.fps = self.fps * 0.9 + instant_fps * 0.1;
         }
 
-        match self.settings.fps_cap.frame_duration() {
-            Some(target_dt) => ctx.request_repaint_after(target_dt),
-            None => ctx.request_repaint(),
+        // Enforce exact FPS cap via sleep + repaint scheduling
+        if let Some(target_dt) = self.settings.fps_cap.frame_duration() {
+            if dt < target_dt.as_secs_f64() {
+                let sleep_time = target_dt.as_secs_f64() - dt;
+                if sleep_time > 0.001 {
+                    std::thread::sleep(std::time::Duration::from_secs_f64(sleep_time - 0.001));
+                }
+            }
+            ctx.request_repaint_after(target_dt);
+        } else {
+            ctx.request_repaint();
         }
 
         // Top Bar
