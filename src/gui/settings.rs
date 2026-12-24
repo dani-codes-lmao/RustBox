@@ -61,9 +61,16 @@ impl Chip8Palette {
 pub struct Settings {
     pub show_fps: bool,
     pub show_controls: bool,
+    pub muted: bool,
+    pub volume: f32,
     pub fps_cap: FpsCap,
     pub gb_palette: GbPalette,
     pub chip8_palette: Chip8Palette,
+}
+
+pub struct SettingsChanges {
+    pub palette_changed: bool,
+    pub audio_changed: bool,
 }
 
 impl Settings {
@@ -71,19 +78,41 @@ impl Settings {
         Self {
             show_fps: false,
             show_controls: false,
+            muted: false,
+            volume: 0.75,
             fps_cap: FpsCap::Fps60,
             gb_palette: GbPalette::ClassicGreen,
             chip8_palette: Chip8Palette::ClassicBW,
         }
     }
 
-    pub fn render_menu(&mut self, ui: &mut egui::Ui) -> bool {
-        let mut palette_changed = false;
+    pub fn render_menu(&mut self, ui: &mut egui::Ui) -> SettingsChanges {
+        let mut changes = SettingsChanges {
+            palette_changed: false,
+            audio_changed: false,
+        };
 
         ui.menu_button("⚙ Settings", |ui| {
-            ui.set_min_width(210.0);
+            ui.set_min_width(220.0);
             ui.checkbox(&mut self.show_fps, "Show Game FPS");
             ui.checkbox(&mut self.show_controls, "Controls Guide");
+            ui.separator();
+
+            if ui.checkbox(&mut self.muted, "🔇 Mute Audio").changed() {
+                changes.audio_changed = true;
+            }
+
+            let mut vol_pct = (self.volume * 100.0).round() as i32;
+            ui.add_enabled_ui(!self.muted, |ui| {
+                let slider = egui::Slider::new(&mut vol_pct, 0..=100)
+                    .text("Volume")
+                    .suffix("%");
+                if ui.add(slider).changed() {
+                    self.volume = (vol_pct as f32) / 100.0;
+                    changes.audio_changed = true;
+                }
+            });
+
             ui.separator();
 
             self.fps_cap.render_submenu(ui);
@@ -104,7 +133,7 @@ impl Settings {
                             .clicked()
                         {
                             self.chip8_palette = pal;
-                            palette_changed = true;
+                            changes.palette_changed = true;
                             ui.close_menu();
                         }
                     }
@@ -124,14 +153,14 @@ impl Settings {
                         .clicked()
                     {
                         self.gb_palette = pal;
-                        palette_changed = true;
+                        changes.palette_changed = true;
                         ui.close_menu();
                     }
                 }
             });
         });
 
-        palette_changed
+        changes
     }
 
     pub fn render_overlays(&mut self, ctx: &egui::Context, game_fps: f32) {
