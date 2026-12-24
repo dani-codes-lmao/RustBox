@@ -1,0 +1,87 @@
+use eframe::egui;
+
+#[derive(PartialEq, Clone, Copy)]
+pub enum FpsCap {
+    Fps10,
+    Fps30,
+    Fps60,
+    Fps120,
+    Fps240,
+    Fps480,
+    Uncapped,
+}
+
+impl FpsCap {
+    pub fn label(&self) -> &'static str {
+        match self {
+            FpsCap::Fps10 => "10 FPS",
+            FpsCap::Fps30 => "30 FPS",
+            FpsCap::Fps60 => "60 FPS",
+            FpsCap::Fps120 => "120 FPS",
+            FpsCap::Fps240 => "240 FPS",
+            FpsCap::Fps480 => "480 FPS",
+            FpsCap::Uncapped => "Uncapped",
+        }
+    }
+
+    pub fn emu_step_duration(&self) -> Option<f64> {
+        match self {
+            FpsCap::Fps10 => Some(1.0 / 10.0),
+            FpsCap::Fps30 => Some(1.0 / 30.0),
+            FpsCap::Fps60 => Some(1.0 / 60.0),
+            FpsCap::Fps120 => Some(1.0 / 120.0),
+            FpsCap::Fps240 => Some(1.0 / 240.0),
+            FpsCap::Fps480 => Some(1.0 / 480.0),
+            FpsCap::Uncapped => None,
+        }
+    }
+
+    pub fn render_submenu(&mut self, ui: &mut egui::Ui) {
+        ui.menu_button(format!("Game FPS: {}", self.label()), |ui| {
+            let options = [
+                FpsCap::Fps10,
+                FpsCap::Fps30,
+                FpsCap::Fps60,
+                FpsCap::Fps120,
+                FpsCap::Fps240,
+                FpsCap::Fps480,
+                FpsCap::Uncapped,
+            ];
+            for cap in options {
+                if ui.selectable_label(*self == cap, cap.label()).clicked() {
+                    *self = cap;
+                    ui.close_menu();
+                }
+            }
+        });
+    }
+}
+
+pub fn render_fps_hud(ctx: &egui::Context, show: bool, game_fps: f32) {
+    if !show {
+        return;
+    }
+
+    egui::Area::new(egui::Id::new("fps_hud"))
+        .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-16.0, 44.0))
+        .interactable(false)
+        .show(ctx, |ui| {
+            egui::Frame::none()
+                .fill(egui::Color32::from_rgba_unmultiplied(15, 18, 24, 210))
+                .rounding(egui::Rounding::same(6.0))
+                .stroke(egui::Stroke::new(
+                    1.0_f32,
+                    egui::Color32::from_rgba_unmultiplied(80, 220, 140, 120),
+                ))
+                .inner_margin(egui::Margin::symmetric(10.0, 5.0))
+                .show(ui, |ui| {
+                    ui.label(
+                        egui::RichText::new(format!("⚡ {:.0} FPS", game_fps))
+                            .monospace()
+                            .strong()
+                            .size(13.0)
+                            .color(egui::Color32::from_rgb(100, 240, 160)),
+                    );
+                });
+        });
+}
