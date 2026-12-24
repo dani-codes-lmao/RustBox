@@ -40,6 +40,10 @@ impl Console for GameBoy {
         let mut cycles_this_frame = 0;
         while cycles_this_frame < 70224 {
             let cycles = self.cpu.step(&mut self.bus);
+            if self.bus.timer.step(cycles) {
+                let if_reg = self.bus.read_byte(0xFF0F);
+                self.bus.write_byte(0xFF0F, if_reg | 0x04);
+            }
             self.gpu.step(cycles, &mut self.bus);
             cycles_this_frame += cycles;
         }
