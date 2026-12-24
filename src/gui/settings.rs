@@ -1,3 +1,4 @@
+use super::audiocontrols::AudioControls;
 use super::controls::render_controls_window;
 use super::fpscap::{render_fps_hud, FpsCap};
 use eframe::egui;
@@ -61,8 +62,7 @@ impl Chip8Palette {
 pub struct Settings {
     pub show_fps: bool,
     pub show_controls: bool,
-    pub muted: bool,
-    pub volume: f32,
+    pub audio: AudioControls,
     pub fps_cap: FpsCap,
     pub gb_palette: GbPalette,
     pub chip8_palette: Chip8Palette,
@@ -78,8 +78,7 @@ impl Settings {
         Self {
             show_fps: false,
             show_controls: false,
-            muted: false,
-            volume: 0.75,
+            audio: AudioControls::new(),
             fps_cap: FpsCap::Fps60,
             gb_palette: GbPalette::ClassicGreen,
             chip8_palette: Chip8Palette::ClassicBW,
@@ -98,20 +97,9 @@ impl Settings {
             ui.checkbox(&mut self.show_controls, "Controls Guide");
             ui.separator();
 
-            if ui.checkbox(&mut self.muted, "🔇 Mute Audio").changed() {
+            if self.audio.render_menu_items(ui) {
                 changes.audio_changed = true;
             }
-
-            let mut vol_pct = (self.volume * 100.0).round() as i32;
-            ui.add_enabled_ui(!self.muted, |ui| {
-                let slider = egui::Slider::new(&mut vol_pct, 0..=100)
-                    .text("Volume")
-                    .suffix("%");
-                if ui.add(slider).changed() {
-                    self.volume = (vol_pct as f32) / 100.0;
-                    changes.audio_changed = true;
-                }
-            });
 
             ui.separator();
 
