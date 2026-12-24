@@ -1,5 +1,8 @@
+use flate2::write::DeflateEncoder;
+use flate2::Compression;
 use std::env;
 use std::fs;
+use std::io::Write;
 use std::path::Path;
 
 fn main() {
@@ -8,7 +11,11 @@ fn main() {
     println!("cargo:rerun-if-changed=src/consoles/chip8/roms");
 
     let out_dir = env::var("OUT_DIR").unwrap();
-    let dest_path = Path::new(&out_dir).join("generated_roms.rs");
+    let out_path = Path::new(&out_dir);
+    let comp_dir = out_path.join("compressed_roms");
+    fs::create_dir_all(&comp_dir).unwrap();
+
+    let dest_path = out_path.join("generated_roms.rs");
 
     let mut entries = Vec::new();
 
@@ -42,14 +49,24 @@ fn main() {
 
     let mut code = String::new();
     code.push_str("pub const BUILTIN_ROMS: &[BuiltinRom] = &[\n");
-    for (ext, folder, title, full_rel_path) in &entries {
+
+    for (idx, (ext, folder, title, full_rel_path)) in entries.iter().enumerate() {
+        let raw_bytes = fs::read(full_rel_path).unwrap();
+        let mut encoder = DeflateEncoder::new(Vec::new(), Compression::best());
+        encoder.write_all(&raw_bytes).unwrap();
+        let compressed = encoder.finish().unwrap();
+
+        let blob_name = format!("rom_{}.deflate", idx);
+        let blob_path = comp_dir.join(&blob_name);
+        fs::write(&blob_path, &compressed).unwrap();
+
         code.push_str(&format!(
-            "    BuiltinRom {{ ext: {:?}, folder: {:?}, title: {:?}, data: include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/{}\")) }},\n",
-            ext, folder, title, full_rel_path
+            "    BuiltinRom {{ ext: {:?}, folder: {:?}, title: {:?}, data: include_bytes!(concat!(env!(\"OUT_DIR\"), \"/compressed_roms/{}\")) }},\n",
+            ext, folder, title, blob_name
         ));
     }
-    code.push_str("];\n");
 
+    code.push_str("];\n");
     fs::write(&dest_path, code).unwrap();
 }
 
