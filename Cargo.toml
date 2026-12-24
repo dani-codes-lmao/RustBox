@@ -9,6 +9,7 @@ rand = "0.8"
 rfd = "0.15"
 
 [profile.release]
-strip = true       # Strips all debug symbols (~80% smaller .exe!)
-lto = "thin"       # Link-time optimization removes unused crate code
-codegen-units = 1  # Tighter binary packing
+debug = true
+strip = false
+lto = "thin"
+codegen-units = 1
