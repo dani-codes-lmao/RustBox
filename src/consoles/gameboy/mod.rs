@@ -58,7 +58,7 @@ impl Console for GameBoy {
 
     fn load_rom(&mut self, data: &[u8]) {
         self.bus.load_rom(data);
-        self.cpu.pc = 0x0100;
+        self.cpu.regs.pc = 0x0100;
         self.rom_loaded = true;
     }
 }
