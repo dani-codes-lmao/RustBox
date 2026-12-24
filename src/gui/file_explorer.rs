@@ -12,10 +12,10 @@ pub enum RomSort {
 impl RomSort {
     pub fn label(&self) -> &'static str {
         match self {
-            RomSort::NameAsc => "A → Z",
-            RomSort::NameDesc => "Z → A",
-            RomSort::SizeDesc => "Largest → Smallest",
-            RomSort::SizeAsc => "Smallest → Largest",
+            RomSort::NameAsc => "A -> Z",
+            RomSort::NameDesc => "Z -> A",
+            RomSort::SizeDesc => "Largest -> Smallest",
+            RomSort::SizeAsc => "Smallest -> Largest",
         }
     }
 
