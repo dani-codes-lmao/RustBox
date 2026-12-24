@@ -1,5 +1,6 @@
 use crate::consoles::{chip8::Chip8, gameboy::GameBoy};
 use crate::core::Console;
+use crate::settings::Settings;
 use eframe::egui;
 use rfd::FileDialog;
 use std::fs;
@@ -18,8 +19,9 @@ pub struct RustBoxApp {
     paused: bool,
     rom_name: String,
     last_rom_data: Option<Vec<u8>>,
-    show_fps: bool,
+    settings: Settings,
     last_frame_time: Instant,
+    emu_accumulator: f64,
     fps: f32,
 }
 
@@ -32,8 +34,9 @@ impl RustBoxApp {
             paused: false,
             rom_name: "No ROM Loaded".to_string(),
             last_rom_data: None,
-            show_fps: false,
+            settings: Settings::new(),
             last_frame_time: Instant::now(),
+            emu_accumulator: 0.0,
             fps: 60.0,
         }
     }
@@ -47,6 +50,7 @@ impl RustBoxApp {
         self.texture = None;
         self.rom_name = "No ROM Loaded".to_string();
         self.last_rom_data = None;
+        self.emu_accumulator = 0.0;
     }
 
     fn open_rom_dialog(&mut self) {
@@ -79,6 +83,7 @@ impl RustBoxApp {
                     .to_string_lossy()
                     .to_string();
                 self.paused = false;
+                self.emu_accumulator = 0.0;
             }
         }
     }
@@ -123,14 +128,18 @@ impl RustBoxApp {
 impl eframe::App for RustBoxApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let now = Instant::now();
-        let dt = now.duration_since(self.last_frame_time).as_secs_f32();
+        let dt = now.duration_since(self.last_frame_time).as_secs_f64();
         self.last_frame_time = now;
+
         if dt > 0.0 {
-            let instant_fps = 1.0 / dt;
+            let instant_fps = (1.0 / dt) as f32;
             self.fps = self.fps * 0.9 + instant_fps * 0.1;
         }
 
-        ctx.request_repaint();
+        match self.settings.fps_cap.frame_duration() {
+            Some(target_dt) => ctx.request_repaint_after(target_dt),
+            None => ctx.request_repaint(),
+        }
 
         // Top Bar
         egui::TopBottomPanel::top("top_bar").show(ctx, |ui| {
@@ -145,6 +154,7 @@ impl eframe::App for RustBoxApp {
                 let pause_label = if self.paused { "▶ Resume" } else { "⏸ Pause" };
                 if ui.button(pause_label).clicked() {
                     self.paused = !self.paused;
+                    self.emu_accumulator = 0.0;
                 }
 
                 if ui.button("🔄 Reset").clicked() {
@@ -169,10 +179,7 @@ impl eframe::App for RustBoxApp {
                 }
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.menu_button("⚙ Settings", |ui| {
-                        ui.set_min_width(140.0);
-                        ui.checkbox(&mut self.show_fps, "Show FPS");
-                    });
+                    self.settings.render_menu(ui);
                 });
             });
         });
@@ -190,11 +197,18 @@ impl eframe::App for RustBoxApp {
             });
         });
 
-        // Emulation Step
+        // Delta-locked emulation step (always runs console logic at 60Hz)
         if !self.paused {
             let keys = Self::poll_keys(ctx);
             self.console.set_keys(&keys);
-            self.console.tick_frame();
+
+            self.emu_accumulator += dt.min(0.25);
+            const EMU_STEP: f64 = 1.0 / 60.0;
+
+            while self.emu_accumulator >= EMU_STEP {
+                self.console.tick_frame();
+                self.emu_accumulator -= EMU_STEP;
+            }
         }
 
         let (width, height) = self.console.resolution();
@@ -239,29 +253,6 @@ impl eframe::App for RustBoxApp {
         });
 
         // Floating FPS HUD Pill
-        if self.show_fps {
-            egui::Area::new(egui::Id::new("fps_hud"))
-                .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-16.0, 44.0))
-                .interactable(false)
-                .show(ctx, |ui| {
-                    egui::Frame::none()
-                        .fill(egui::Color32::from_rgba_unmultiplied(15, 18, 24, 210))
-                        .rounding(egui::Rounding::same(6.0))
-                        .stroke(egui::Stroke::new(
-                            1.0,
-                            egui::Color32::from_rgba_unmultiplied(80, 220, 140, 120),
-                        ))
-                        .inner_margin(egui::Margin::symmetric(10.0, 5.0))
-                        .show(ui, |ui| {
-                            ui.label(
-                                egui::RichText::new(format!("⚡ {:.0} FPS", self.fps))
-                                    .monospace()
-                                    .strong()
-                                    .size(13.0)
-                                    .color(egui::Color32::from_rgb(100, 240, 160)),
-                            );
-                        });
-                });
-        }
+        self.settings.render_fps_hud(ctx, self.fps);
     }
 }
