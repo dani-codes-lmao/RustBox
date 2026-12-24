@@ -4,6 +4,7 @@ mod fpscap;
 mod fullscreen;
 mod settings;
 
+use crate::audio::AudioOut;
 use crate::consoles::roms::load::{load_builtin, open_external_rom, LoadedRom};
 use crate::consoles::{chip8::Chip8, gameboy::GameBoy};
 use crate::core::Console;
@@ -23,6 +24,7 @@ enum ConsoleType {
 pub struct RustBoxApp {
     selected_console: ConsoleType,
     console: Box<dyn Console>,
+    audio: AudioOut,
     texture: Option<egui::TextureHandle>,
     paused: bool,
     fullscreen: Fullscreen,
@@ -38,15 +40,20 @@ pub struct RustBoxApp {
 
 impl RustBoxApp {
     pub fn new() -> Self {
+        let settings = Settings::new();
+        let mut console: Box<dyn Console> = Box::new(Chip8::new());
+        console.set_palette(settings.chip8_palette.colors());
+
         Self {
             selected_console: ConsoleType::Chip8,
-            console: Box::new(Chip8::new()),
+            console,
+            audio: AudioOut::new(),
             texture: None,
             paused: false,
             fullscreen: Fullscreen::new(),
             rom_name: "No ROM Loaded".to_string(),
             last_rom_data: None,
-            settings: Settings::new(),
+            settings,
             last_frame_time: Instant::now(),
             emu_accumulator: 0.0,
             game_fps: 60.0,
@@ -55,13 +62,22 @@ impl RustBoxApp {
         }
     }
 
+    fn apply_active_palette(&mut self) {
+        let colors = match self.selected_console {
+            ConsoleType::Chip8 => self.settings.chip8_palette.colors(),
+            ConsoleType::GameBoy => self.settings.gb_palette.colors(),
+        };
+        self.console.set_palette(colors);
+    }
+
     fn switch_console(&mut self, target: ConsoleType) {
+        self.audio.set_beep(false);
         self.selected_console = target;
         self.console = match target {
             ConsoleType::Chip8 => Box::new(Chip8::new()),
             ConsoleType::GameBoy => Box::new(GameBoy::new()),
         };
-        self.console.set_palette(self.settings.gb_palette.colors());
+        self.apply_active_palette();
         self.texture = None;
         self.rom_name = "No ROM Loaded".to_string();
         self.last_rom_data = None;
@@ -125,6 +141,9 @@ impl eframe::App for RustBoxApp {
                     if ui.button(pause_label).clicked() {
                         self.paused = !self.paused;
                         self.emu_accumulator = 0.0;
+                        if self.paused {
+                            self.audio.set_beep(false);
+                        }
                     }
 
                     if ui.button("🔄 Reset").clicked() {
@@ -152,7 +171,7 @@ impl eframe::App for RustBoxApp {
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if self.settings.render_menu(ui) {
-                            self.console.set_palette(self.settings.gb_palette.colors());
+                            self.apply_active_palette();
                         }
                     });
                 });
@@ -192,6 +211,10 @@ impl eframe::App for RustBoxApp {
                     }
                 }
             }
+
+            self.audio.set_beep(self.console.is_audio_active());
+        } else {
+            self.audio.set_beep(false);
         }
 
         self.fps_timer += dt;
