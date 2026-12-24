@@ -1,4 +1,4 @@
-const DIVISORS: [u32; 8] =;
+const DIVISORS: [u32; 8] = [8u32, 16u32, 32u32, 48u32, 64u32, 80u32, 96u32, 112u32];
 
 pub struct NoiseChannel {
     pub enabled: bool,
