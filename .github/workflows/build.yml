@@ -34,7 +34,7 @@ jobs:
       - name: Pre-Test (Syntax & Type Check)
         run: cargo check --target x86_64-pc-windows-gnu
 
-      # 2. BUILD: Statically linked 8MB Windows EXE (no DLLs needed)
+      # 2. BUILD: Statically linked Windows EXE (no DLLs needed)
       - name: Build Windows EXE
         env:
           RUSTFLAGS: "-C target-feature=+crt-static -C link-args=-static"
@@ -72,7 +72,7 @@ jobs:
           path: dist/symbols/rustbox.dbg
           if-no-files-found: error
 
-      # 5B. ARTIFACT: GitHub automatically zips this raw .exe into rustbox-windows.zip (no double-zip!)
+      # 5B. ARTIFACT: GitHub automatically zips this raw .exe into rustbox-windows.zip (no double-zip)
       - name: Upload Test EXE (Actions Artifact)
         uses: actions/upload-artifact@v6
         with:
@@ -80,7 +80,7 @@ jobs:
           path: dist/release/rustbox.exe
           if-no-files-found: error
 
-           # 6. CALCULATE NEXT RELEASE TAG & CHANGELOG ([beta], [betaL], [bugfix], [bugfixL], or [release])
+      # 6. CALCULATE NEXT RELEASE TAG & CHANGELOG ([beta], [betaL], [bugfix], [bugfixL], or [release])
       - name: Calculate Next Release Tag & Changelog
         id: version
         if: contains(github.event.head_commit.message, '[beta]') || contains(github.event.head_commit.message, '[betaL]') || contains(github.event.head_commit.message, '[bugfix]') || contains(github.event.head_commit.message, '[bugfixL]') || contains(github.event.head_commit.message, '[release]')
@@ -107,20 +107,23 @@ jobs:
             echo "prerelease=true" >> $GITHUB_OUTPUT
             echo "make_latest=false" >> $GITHUB_OUTPUT
             PREV_TAG=$(git tag -l "v*" --sort=-creatordate | head -n1 || echo "")
-          elif [[ "$MSG" == *"[betaL]"* ]]; then
-            COUNT=$(git tag -l "v${BASE_VER}-beta*" | wc -l)
-            NEXT=$((COUNT + 1))
-            TAG="v${BASE_VER}-beta${NEXT}"
-            echo "prerelease=false" >> $GITHUB_OUTPUT
-            echo "make_latest=true" >> $GITHUB_OUTPUT
-            PREV_TAG=$(git tag -l "v*" --sort=-creatordate | head -n1 || echo "")
           else
             COUNT=$(git tag -l "v${BASE_VER}-beta*" | wc -l)
             NEXT=$((COUNT + 1))
             TAG="v${BASE_VER}-beta${NEXT}"
-            echo "prerelease=true" >> $GITHUB_OUTPUT
-            echo "make_latest=false" >> $GITHUB_OUTPUT
-            PREV_TAG=$(git tag -l "v*" --sort=-creatordate | head -n1 || echo "")
+            if [[ "$MSG" == *"[betaL]"* ]]; then
+              echo "prerelease=false" >> $GITHUB_OUTPUT
+              echo "make_latest=true" >> $GITHUB_OUTPUT
+            else
+              echo "prerelease=true" >> $GITHUB_OUTPUT
+              echo "make_latest=false" >> $GITHUB_OUTPUT
+            fi
+
+            if [ "$NEXT" -eq 1 ]; then
+              PREV_TAG=$(git tag -l "v*" --sort=-creatordate | grep -v -- "-beta" | grep -v -- "-bugfix" | head -n1 || echo "")
+            else
+              PREV_TAG=$(git tag -l "v*" --sort=-creatordate | head -n1 || echo "")
+            fi
           fi
 
           echo "tag=${TAG}" >> $GITHUB_OUTPUT
