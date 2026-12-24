@@ -1,7 +1,7 @@
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{SampleFormat, Stream, StreamConfig};
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 const MAX_BUFFERED_SAMPLES: usize = 8192; // ~90ms stereo ceiling to prevent lag
@@ -9,6 +9,8 @@ const MAX_BUFFERED_SAMPLES: usize = 8192; // ~90ms stereo ceiling to prevent lag
 pub struct AudioOut {
     _stream: Option<Stream>,
     beep_active: Arc<AtomicBool>,
+    muted: Arc<AtomicBool>,
+    volume_bits: Arc<AtomicU32>,
     ring: Arc<Mutex<VecDeque<f32>>>,
     sample_rate: u32,
 }
@@ -16,11 +18,15 @@ pub struct AudioOut {
 impl AudioOut {
     pub fn new() -> Self {
         let beep_active = Arc::new(AtomicBool::new(false));
+        let muted = Arc::new(AtomicBool::new(false));
+        let volume_bits = Arc::new(AtomicU32::new(0.75_f32.to_bits()));
         let ring = Arc::new(Mutex::new(VecDeque::with_capacity(MAX_BUFFERED_SAMPLES)));
         let mut sample_rate = 44_100;
 
         let stream = Self::init_stream(
             Arc::clone(&beep_active),
+            Arc::clone(&muted),
+            Arc::clone(&volume_bits),
             Arc::clone(&ring),
             &mut sample_rate,
         );
@@ -28,6 +34,8 @@ impl AudioOut {
         Self {
             _stream: stream,
             beep_active,
+            muted,
+            volume_bits,
             ring,
             sample_rate,
         }
@@ -35,6 +43,15 @@ impl AudioOut {
 
     pub fn sample_rate(&self) -> u32 {
         self.sample_rate
+    }
+
+    pub fn set_volume(&self, volume: f32) {
+        self.volume_bits
+            .store(volume.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+    }
+
+    pub fn set_muted(&self, muted: bool) {
+        self.muted.store(muted, Ordering::Relaxed);
     }
 
     pub fn set_beep(&self, active: bool) {
@@ -65,6 +82,8 @@ impl AudioOut {
 
     fn init_stream(
         beep_active: Arc<AtomicBool>,
+        muted: Arc<AtomicBool>,
+        volume_bits: Arc<AtomicU32>,
         ring: Arc<Mutex<VecDeque<f32>>>,
         out_sample_rate: &mut u32,
     ) -> Option<Stream> {
@@ -78,14 +97,24 @@ impl AudioOut {
         let sample_rate = config.sample_rate.0 as f32;
         let channels = config.channels as usize;
         let freq = 440.0_f32;
-        let volume = 0.12_f32;
+        let base_beep_gain = 0.16_f32;
         let mut phase = 0.0_f32;
         let mut last_stereo = (0.0_f32, 0.0_f32);
 
         let mut next_frame = move || -> (f32, f32) {
+            let gain = if muted.load(Ordering::Relaxed) {
+                0.0
+            } else {
+                f32::from_bits(volume_bits.load(Ordering::Relaxed))
+            };
+
             if beep_active.load(Ordering::Relaxed) {
                 phase = (phase + freq / sample_rate) % 1.0;
-                let s = if phase < 0.5 { volume } else { -volume };
+                let s = if phase < 0.5 {
+                    base_beep_gain * gain
+                } else {
+                    -base_beep_gain * gain
+                };
                 return (s, s);
             }
             phase = 0.0;
@@ -95,13 +124,13 @@ impl AudioOut {
                     let l = buf.pop_front().unwrap_or(0.0);
                     let r = buf.pop_front().unwrap_or(0.0);
                     last_stereo = (l, r);
-                    return last_stereo;
+                    return (l * gain, r * gain);
                 }
             }
             // Gently decay on brief underruns to avoid audible clicks
             last_stereo.0 *= 0.95;
             last_stereo.1 *= 0.95;
-            last_stereo
+            (last_stereo.0 * gain, last_stereo.1 * gain)
         };
 
         let err_fn = |err| eprintln!("Audio stream error: {}", err);
@@ -146,7 +175,8 @@ impl AudioOut {
                             let (l, r) = next_frame();
                             for (ch, sample) in frame.iter_mut().enumerate() {
                                 let v = if ch == 0 { l } else { r };
-                                *sample = ((v.clamp(-1.0, 1.0) * 0.5 + 0.5) * u16::MAX as f32) as u16;
+                                *sample =
+                                    ((v.clamp(-1.0, 1.0) * 0.5 + 0.5) * u16::MAX as f32) as u16;
                             }
                         }
                     },
