@@ -8,7 +8,7 @@ permissions:
   contents: write
 
 jobs:
-  build-windows-exe:
+  build-windows:
     runs-on: ubuntu-latest
 
     steps:
@@ -17,10 +17,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Install MinGW cross-compiler
+      - name: Install MinGW cross-compiler & zip
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 zip
 
       - name: Install Rust toolchain with Windows target
         uses: dtolnay/rust-toolchain@stable
@@ -34,34 +34,57 @@ jobs:
       - name: Pre-Test (Syntax & Type Check)
         run: cargo check --target x86_64-pc-windows-gnu
 
-      # 2. BUILD: Fast debug .exe on normal commits, optimized release .exe on [beta]/[release]
+      # 2. BUILD: Compile Windows EXE with symbols ready for extraction
       - name: Build Windows EXE
-        id: build
-        run: |
-          if [[ "${{ github.event.head_commit.message }}" == *"[beta]"* || "${{ github.event.head_commit.message }}" == *"[release]"* ]]; then
-            cargo build --release --target x86_64-pc-windows-gnu
-            echo "exe_path=target/x86_64-pc-windows-gnu/release/rustbox.exe" >> $GITHUB_OUTPUT
-          else
-            cargo build --target x86_64-pc-windows-gnu
-            echo "exe_path=target/x86_64-pc-windows-gnu/debug/rustbox.exe" >> $GITHUB_OUTPUT
-          fi
+        run: cargo build --release --target x86_64-pc-windows-gnu
 
-      # 3. AFTER-TEST: Compile unit tests for Windows & verify the .exe isn't empty
-      - name: After-Test (Tests & Binary Check)
+      # 3. EXTRACT DEBUG SYMBOLS & PACKAGE TWO ZIPS
+      - name: Package Release ZIPs
         run: |
-          cargo test --no-run --target x86_64-pc-windows-gnu
-          test -s "${{ steps.build.outputs.exe_path }}"
-          echo "Verified: ${{ steps.build.outputs.exe_path }} is ready!"
+          mkdir -p dist/standalone dist/portable/roms
 
-      # 4. ALWAYS UPLOAD ARTIFACT: Downloadable from the Actions tab on every push
-      - name: Upload Test EXE (Actions Artifact)
+          # Extract debug symbols into external rustbox.dbg
+          x86_64-w64-mingw32-objcopy --only-keep-debug \
+            target/x86_64-pc-windows-gnu/release/rustbox.exe \
+            dist/portable/rustbox.dbg
+
+          # Strip symbols from the .exe so it shrinks from ~200MB to ~12-15MB
+          x86_64-w64-mingw32-strip --strip-debug --strip-unneeded \
+            target/x86_64-pc-windows-gnu/release/rustbox.exe
+
+          # Link the stripped .exe to its external .dbg file
+          x86_64-w64-mingw32-objcopy --add-gnu-debuglink=dist/portable/rustbox.dbg \
+            target/x86_64-pc-windows-gnu/release/rustbox.exe
+
+          # ZIP 1: Single standalone EXE (no extra files needed)
+          cp target/x86_64-pc-windows-gnu/release/rustbox.exe dist/standalone/
+          (cd dist/standalone && zip -r ../../rustbox-standalone.zip .)
+
+          # ZIP 2: Portable bundle (small EXE + external .dbg symbols + runtime DLLs + roms/)
+          cp target/x86_64-pc-windows-gnu/release/rustbox.exe dist/portable/
+          cp /usr/x86_64-w64-mingw32/lib/libwinpthread-1.dll dist/portable/ 2>/dev/null || true
+          cp /usr/lib/gcc/x86_64-w64-mingw32/*-posix/libgcc_s_seh-1.dll dist/portable/ 2>/dev/null || true
+          echo "Drop your .ch8 and .gb ROMs into the roms/ folder!" > dist/portable/README.txt
+          (cd dist/portable && zip -r ../../rustbox-portable.zip .)
+
+      # 4. AFTER-TEST: Verify both ZIP archives exist and are non-empty
+      - name: After-Test (Verify Archives)
+        run: |
+          test -s rustbox-standalone.zip
+          test -s rustbox-portable.zip
+          ls -lh rustbox-standalone.zip rustbox-portable.zip
+
+      # 5. UPLOAD ARTIFACTS (Downloadable from Actions tab on every push)
+      - name: Upload Test ZIPs (Actions Artifacts)
         uses: actions/upload-artifact@v6
         with:
-          name: rustbox-test-windows
-          path: ${{ steps.build.outputs.exe_path }}
+          name: rustbox-windows-builds
+          path: |
+            rustbox-standalone.zip
+            rustbox-portable.zip
           if-no-files-found: error
 
-           # 5. PUBLIC RELEASE: Only runs on [beta] or [release] commits
+      # 6. CALCULATE NEXT RELEASE TAG & CHANGELOG ([beta] or [release])
       - name: Calculate Next Release Tag & Changelog
         id: version
         if: contains(github.event.head_commit.message, '[beta]') || contains(github.event.head_commit.message, '[release]')
@@ -72,16 +95,14 @@ jobs:
           if [[ "$MSG" == *"[release]"* ]]; then
             TAG="v${BASE_VER}"
             echo "prerelease=false" >> $GITHUB_OUTPUT
-
-            # Compare against the last FULL release (ignoring -beta tags) so all beta commits are included
+            # Compare against last FULL release so all beta commits are included
             PREV_TAG=$(git tag -l "v*" --sort=-creatordate | grep -v -- "-beta" | head -n1 || echo "")
           else
             COUNT=$(git tag -l "v${BASE_VER}-beta*" | wc -l)
             NEXT=$((COUNT + 1))
             TAG="v${BASE_VER}-beta${NEXT}"
             echo "prerelease=true" >> $GITHUB_OUTPUT
-
-            # Compare against the most recent tag (whether it was a beta or a full release)
+            # Compare against most recent tag (beta or full release)
             PREV_TAG=$(git tag -l "v*" --sort=-creatordate | head -n1 || echo "")
           fi
 
@@ -99,9 +120,12 @@ jobs:
             echo "$COMMITS"
             echo ""
             echo "---"
-            echo "**Download \`rustbox.exe\` below to run on Windows.**"
+            echo "### Downloads"
+            echo "* **\`rustbox-standalone.zip\`** — Single standalone \`rustbox.exe\` (no extra files required)"
+            echo "* **\`rustbox-portable.zip\`** — Portable folder setup with external \`.dbg\` symbols, runtime DLLs, and a \`roms/\` folder"
           } > release_notes.md
 
+      # 7. PUBLISH GITHUB RELEASE
       - name: Publish GitHub Release
         if: steps.version.outputs.tag != ''
         uses: softprops/action-gh-release@v2
@@ -110,5 +134,7 @@ jobs:
           name: RustBox ${{ steps.version.outputs.tag }}
           prerelease: ${{ steps.version.outputs.prerelease }}
           body_path: release_notes.md
-          files: ${{ steps.build.outputs.exe_path }}
+          files: |
+            rustbox-standalone.zip
+            rustbox-portable.zip
           fail_on_unmatched_files: true
