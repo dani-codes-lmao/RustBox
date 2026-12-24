@@ -15,6 +15,7 @@ use crate::consoles::{chip8::Chip8, gameboy::GameBoy, gameboycolor::GameBoyColor
 use crate::core::Console;
 use eframe::egui;
 use emulation::EmulationRunner;
+use file_explorer::RomExplorer;
 use fullscreen::Fullscreen;
 use layout::{render_status_bar, render_top_bar, render_viewport};
 use screen_dirty::ScreenRenderer;
@@ -34,6 +35,7 @@ pub struct RustBoxApp {
     audio: AudioOut,
     runner: EmulationRunner,
     screen: ScreenRenderer,
+    rom_explorer: RomExplorer,
     rom_loaded: bool,
     paused: bool,
     fullscreen: Fullscreen,
@@ -58,6 +60,7 @@ impl RustBoxApp {
             audio,
             runner: EmulationRunner::new(),
             screen: ScreenRenderer::new(),
+            rom_explorer: RomExplorer::new(),
             rom_loaded: false,
             paused: false,
             fullscreen: Fullscreen::new(),
@@ -139,6 +142,7 @@ impl eframe::App for RustBoxApp {
                 ctx,
                 self.paused,
                 self.selected_console,
+                &mut self.rom_explorer,
                 &mut self.fullscreen,
                 &mut self.settings,
             );
@@ -191,7 +195,12 @@ impl eframe::App for RustBoxApp {
         let texture = self.screen.texture(ctx, self.console.as_ref());
         render_viewport(ctx, &self.fullscreen, texture, resolution);
 
-        self.settings.render_overlays(ctx, self.rom_loaded, self.runner.game_fps);
-        ScreenRenderer::schedule_repaint(ctx, actively_running, self.settings.resource_monitor.enabled);
+        self.settings
+            .render_overlays(ctx, self.rom_loaded, self.runner.game_fps);
+        ScreenRenderer::schedule_repaint(
+            ctx,
+            actively_running,
+            self.settings.resource_monitor.enabled,
+        );
     }
 }
