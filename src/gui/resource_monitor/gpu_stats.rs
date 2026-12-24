@@ -7,6 +7,7 @@ pub struct GpuUsage {
 #[cfg(target_os = "windows")]
 mod win_pdh {
     use super::GpuUsage;
+    use std::collections::HashMap;
     use std::ffi::c_void;
     use std::ptr;
 
@@ -151,29 +152,46 @@ mod win_pdh {
                 }
 
                 let items = std::slice::from_raw_parts(items_ptr, item_count as usize);
-                let mut app_total = 0.0_f64;
-                let mut sys_total = 0.0_f64;
+
+                // Group utilization by engine key ("luid_..._eng_X_engtype_Y") just like Windows Task Manager,
+                // then take the busiest engine rather than summing unrelated engines across multiple GPUs.
+                let mut app_engines: HashMap<String, f64> = HashMap::new();
+                let mut sys_engines: HashMap<String, f64> = HashMap::new();
 
                 for item in items {
                     if item.fmt_value.c_status != 0 || item.sz_name.is_null() {
                         continue;
                     }
                     let val = item.fmt_value.val.double_value.max(0.0);
-                    sys_total += val;
+                    if val <= 0.0 {
+                        continue;
+                    }
 
                     let mut len = 0usize;
                     while *item.sz_name.add(len) != 0 {
                         len += 1;
                     }
-                    let name = String::from_utf16_lossy(std::slice::from_raw_parts(item.sz_name, len));
+                    let name =
+                        String::from_utf16_lossy(std::slice::from_raw_parts(item.sz_name, len));
+
+                    // Instance format: "pid_<PID>_luid_0x..._phys_0_eng_<N>_engtype_<Type>"
+                    let engine_key = match name.find("_luid_") {
+                        Some(pos) => name[pos..].to_string(),
+                        None => name.clone(),
+                    };
+
+                    *sys_engines.entry(engine_key.clone()).or_insert(0.0) += val;
                     if name.starts_with(&self.pid_prefix) {
-                        app_total += val;
+                        *app_engines.entry(engine_key).or_insert(0.0) += val;
                     }
                 }
 
+                let app_max = app_engines.values().copied().fold(0.0_f64, f64::max);
+                let sys_max = sys_engines.values().copied().fold(0.0_f64, f64::max);
+
                 GpuUsage {
-                    app_pct: (app_total as f32).clamp(0.0, 100.0),
-                    sys_pct: (sys_total as f32).clamp(0.0, 100.0),
+                    app_pct: (app_max as f32).clamp(0.0, 100.0),
+                    sys_pct: (sys_max as f32).clamp(0.0, 100.0),
                 }
             }
         }
