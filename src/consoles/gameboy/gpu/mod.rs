@@ -1,0 +1,99 @@
+mod background;
+mod palette;
+mod sprites;
+
+use super::memory::MemoryBus;
+use background::render_bg_and_window;
+use palette::{remap_framebuffer, DEFAULT_PALETTE};
+use sprites::render_sprites;
+
+pub const GB_WIDTH: usize = 160;
+pub const GB_HEIGHT: usize = 144;
+
+pub struct Gpu {
+    pub framebuffer: [u32; GB_WIDTH * GB_HEIGHT],
+    pub palette: [u32; 4],
+    dot_clock: u32,
+    scanline: u8,
+    window_line: u8,
+}
+
+impl Gpu {
+    pub fn new() -> Self {
+        Self {
+            framebuffer: [DEFAULT_PALETTE[0]; GB_WIDTH * GB_HEIGHT],
+            palette: DEFAULT_PALETTE,
+            dot_clock: 0,
+            scanline: 0,
+            window_line: 0,
+        }
+    }
+
+    pub fn set_palette(&mut self, new_palette: [u32; 4]) {
+        remap_framebuffer(&mut self.framebuffer, &self.palette, &new_palette);
+        self.palette = new_palette;
+    }
+
+    pub fn step(&mut self, cycles: u32, bus: &mut MemoryBus) {
+        let lcdc = bus.read_byte(0xFF40);
+        if (lcdc & 0x80) == 0 {
+            self.dot_clock = 0;
+            self.scanline = 0;
+            self.window_line = 0;
+            bus.write_byte(0xFF44, 0);
+            return;
+        }
+
+        self.dot_clock += cycles;
+
+        if self.dot_clock >= 456 {
+            self.dot_clock -= 456;
+
+            if self.scanline < 144 {
+                let row_offset = self.scanline as usize * GB_WIDTH;
+                let fb_row = &mut self.framebuffer[row_offset..row_offset + GB_WIDTH];
+                let mut bg_color_indices = [0u8; GB_WIDTH];
+
+                render_bg_and_window(
+                    bus,
+                    self.scanline,
+                    &mut self.window_line,
+                    &self.palette,
+                    fb_row,
+                    &mut bg_color_indices,
+                );
+                render_sprites(
+                    bus,
+                    self.scanline,
+                    &self.palette,
+                    fb_row,
+                    &bg_color_indices,
+                );
+            }
+
+            self.scanline = (self.scanline + 1) % 154;
+            bus.write_byte(0xFF44, self.scanline);
+
+            // LYC == LY coincidence & STAT interrupt
+            let lyc = bus.read_byte(0xFF45);
+            let mut stat = bus.read_byte(0xFF41) & 0xF8;
+            if self.scanline == lyc {
+                stat |= 0x04;
+                if (stat & 0x40) != 0 {
+                    let if_reg = bus.read_byte(0xFF0F);
+                    bus.write_byte(0xFF0F, if_reg | 0x02);
+                }
+            }
+            if self.scanline >= 144 {
+                stat |= 0x01;
+            }
+            bus.write_byte(0xFF41, stat);
+
+            if self.scanline == 144 {
+                self.window_line = 0;
+                let if_reg = bus.read_byte(0xFF0F);
+                bus.write_byte(0xFF0F, if_reg | 0x01);
+            }
+        }
+    }
+}
