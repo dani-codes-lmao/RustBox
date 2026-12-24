@@ -72,12 +72,12 @@ jobs:
           path: dist/symbols/rustbox.dbg
           if-no-files-found: error
 
-      # 5B. ARTIFACT: Downloadable ZIP from Actions tab on every push
-      - name: Upload Test ZIP (Actions Artifact)
+      # 5B. ARTIFACT: GitHub automatically zips this raw .exe into rustbox-windows.zip (no double-zip!)
+      - name: Upload Test EXE (Actions Artifact)
         uses: actions/upload-artifact@v6
         with:
           name: rustbox-windows
-          path: rustbox-windows.zip
+          path: dist/release/rustbox.exe
           if-no-files-found: error
 
       # 6. CALCULATE NEXT RELEASE TAG & CHANGELOG ([bugfix], [beta], or [release])
