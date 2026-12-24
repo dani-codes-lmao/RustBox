@@ -1,5 +1,6 @@
 use crate::consoles::{chip8::Chip8, gameboy::GameBoy};
 use crate::core::Console;
+use crate::fullscreen::Fullscreen;
 use crate::settings::Settings;
 use eframe::egui;
 use rfd::FileDialog;
@@ -17,6 +18,7 @@ pub struct RustBoxApp {
     console: Box<dyn Console>,
     texture: Option<egui::TextureHandle>,
     paused: bool,
+    fullscreen: Fullscreen,
     rom_name: String,
     last_rom_data: Option<Vec<u8>>,
     settings: Settings,
@@ -34,6 +36,7 @@ impl RustBoxApp {
             console: Box::new(Chip8::new()),
             texture: None,
             paused: false,
+            fullscreen: Fullscreen::new(),
             rom_name: "No ROM Loaded".to_string(),
             last_rom_data: None,
             settings: Settings::new(),
@@ -130,12 +133,13 @@ impl RustBoxApp {
 
 impl eframe::App for RustBoxApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        // 1. Pace the frame accurately before measuring dt
+        self.fullscreen.handle_hotkeys(ctx);
+
+        // 1. Exact FPS Pacer
         if let Some(target_dt) = self.settings.fps_cap.frame_duration() {
             let now = Instant::now();
             if now < self.next_frame_deadline {
                 let remaining = self.next_frame_deadline - now;
-                // Coarse sleep for chunks > 2ms, spin-wait final 2ms for exact Windows precision
                 if remaining > Duration::from_millis(2) {
                     std::thread::sleep(remaining - Duration::from_millis(2));
                 }
@@ -163,63 +167,66 @@ impl eframe::App for RustBoxApp {
             self.fps = self.fps * 0.9 + instant_fps * 0.1;
         }
 
-        // Top Bar
-        egui::TopBottomPanel::top("top_bar").show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.heading("📦 RustBox");
-                ui.separator();
+        // Only show Top & Bottom UI bars when NOT in Fullscreen Game mode
+        if !self.fullscreen.active {
+            egui::TopBottomPanel::top("top_bar").show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.heading("📦 RustBox");
+                    ui.separator();
 
-                if ui.button("📂 Load ROM").clicked() {
-                    self.open_rom_dialog();
-                }
+                    if ui.button("📂 Load ROM").clicked() {
+                        self.open_rom_dialog();
+                    }
 
-                let pause_label = if self.paused { "▶ Resume" } else { "⏸ Pause" };
-                if ui.button(pause_label).clicked() {
-                    self.paused = !self.paused;
-                    self.emu_accumulator = 0.0;
-                }
+                    let pause_label = if self.paused { "▶ Resume" } else { "⏸ Pause" };
+                    if ui.button(pause_label).clicked() {
+                        self.paused = !self.paused;
+                        self.emu_accumulator = 0.0;
+                    }
 
-                if ui.button("🔄 Reset").clicked() {
-                    self.reset_console();
-                }
+                    if ui.button("🔄 Reset").clicked() {
+                        self.reset_console();
+                    }
 
-                ui.separator();
-                ui.label("Console:");
+                    self.fullscreen.render_button(ctx, ui);
 
-                if ui
-                    .selectable_label(self.selected_console == ConsoleType::Chip8, "CHIP-8")
-                    .clicked()
-                {
-                    self.switch_console(ConsoleType::Chip8);
-                }
+                    ui.separator();
+                    ui.label("Console:");
 
-                if ui
-                    .selectable_label(self.selected_console == ConsoleType::GameBoy, "Game Boy")
-                    .clicked()
-                {
-                    self.switch_console(ConsoleType::GameBoy);
-                }
+                    if ui
+                        .selectable_label(self.selected_console == ConsoleType::Chip8, "CHIP-8")
+                        .clicked()
+                    {
+                        self.switch_console(ConsoleType::Chip8);
+                    }
 
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    self.settings.render_menu(ui);
+                    if ui
+                        .selectable_label(self.selected_console == ConsoleType::GameBoy, "Game Boy")
+                        .clicked()
+                    {
+                        self.switch_console(ConsoleType::GameBoy);
+                    }
+
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        self.settings.render_menu(ui);
+                    });
                 });
             });
-        });
 
-        // Bottom Status Bar
-        egui::TopBottomPanel::bottom("status_bar").show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(format!("Core: {}", self.console.name()));
-                ui.separator();
-                ui.label(format!("ROM: {}", self.rom_name));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let (w, h) = self.console.resolution();
-                    ui.label(format!("{}x{}", w, h));
+            egui::TopBottomPanel::bottom("status_bar").show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(format!("Core: {}", self.console.name()));
+                    ui.separator();
+                    ui.label(format!("ROM: {}", self.rom_name));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let (w, h) = self.console.resolution();
+                        ui.label(format!("{}x{}", w, h));
+                    });
                 });
             });
-        });
+        }
 
-        // Delta-locked emulation step (always runs console logic at 60Hz)
+        // 3. Delta-locked emulation step
         if !self.paused {
             let keys = Self::poll_keys(ctx);
             self.console.set_keys(&keys);
@@ -256,28 +263,29 @@ impl eframe::App for RustBoxApp {
         });
         texture.set(color_image, egui::TextureOptions::NEAREST);
 
-        // Center Viewport
-        egui::CentralPanel::default().show(ctx, |ui| {
-            ui.centered_and_justified(|ui| {
-                let available = ui.available_size();
-                let aspect = width as f32 / height as f32;
+        // 4. Center Viewport
+        egui::CentralPanel::default()
+            .frame(self.fullscreen.panel_frame(ctx))
+            .show(ctx, |ui| {
+                ui.centered_and_justified(|ui| {
+                    let available = ui.available_size();
+                    let aspect = width as f32 / height as f32;
 
-                let mut display_w = available.x;
-                let mut display_h = display_w / aspect;
+                    let mut display_w = available.x;
+                    let mut display_h = display_w / aspect;
 
-                if display_h > available.y {
-                    display_h = available.y;
-                    display_w = display_h * aspect;
-                }
+                    if display_h > available.y {
+                        display_h = available.y;
+                        display_w = display_h * aspect;
+                    }
 
-                ui.image((texture.id(), egui::vec2(display_w, display_h)));
+                    ui.image((texture.id(), egui::vec2(display_w, display_h)));
+                });
             });
-        });
 
-        // Floating FPS HUD Pill & Controls Guide
+        // 5. Floating FPS HUD Pill & Controls Guide
         self.settings.render_fps_hud(ctx, self.fps);
 
-        // Request next frame immediately (our deadline timer at top of update handles exact pacing)
         ctx.request_repaint();
     }
 }
