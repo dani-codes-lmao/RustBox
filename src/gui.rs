@@ -141,7 +141,7 @@ impl eframe::App for RustBoxApp {
         let dt = now.duration_since(self.last_frame_time).as_secs_f64();
         self.last_frame_time = now;
 
-        // Top & Bottom UI bars (always responsive regardless of Game FPS cap)
+        // Top & Bottom UI bars
         if !self.fullscreen.active {
             egui::TopBottomPanel::top("top_bar").show(ctx, |ui| {
                 ui.horizontal(|ui| {
@@ -200,8 +200,9 @@ impl eframe::App for RustBoxApp {
                     });
                 });
             });
+        }
 
-        // Game Emulation Loop (paced strictly to the chosen Game FPS setting)
+        // Game Emulation Loop
         if !self.paused {
             let keys = Self::poll_keys(ctx);
             self.console.set_keys(&keys);
@@ -216,7 +217,6 @@ impl eframe::App for RustBoxApp {
                     }
                 }
                 None => {
-                    // Uncapped: run 8 ticks per UI frame
                     for _ in 0..8 {
                         self.console.tick_frame();
                         self.ticks_this_second += 1;
@@ -225,7 +225,6 @@ impl eframe::App for RustBoxApp {
             }
         }
 
-        // Measure actual emulated Game FPS once every 0.25s
         self.fps_timer += dt;
         if self.fps_timer >= 0.25 {
             self.game_fps = self.ticks_this_second as f32 / self.fps_timer as f32;
