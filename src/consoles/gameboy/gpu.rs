@@ -3,7 +3,7 @@ use super::memory::MemoryBus;
 pub const GB_WIDTH: usize = 160;
 pub const GB_HEIGHT: usize = 144;
 
-pub const DMG_PALETTE: [u32; 4] = [
+pub const DEFAULT_PALETTE: [u32; 4] = [
     0x9BBC0F, // 0: Lightest green
     0x8BAC0F, // 1: Light green
     0x306230, // 2: Dark green
@@ -12,6 +12,7 @@ pub const DMG_PALETTE: [u32; 4] = [
 
 pub struct Gpu {
     pub framebuffer: [u32; GB_WIDTH * GB_HEIGHT],
+    pub palette: [u32; 4],
     dot_clock: u32,
     scanline: u8,
 }
@@ -19,15 +20,25 @@ pub struct Gpu {
 impl Gpu {
     pub fn new() -> Self {
         Self {
-            framebuffer: [DMG_PALETTE[0]; GB_WIDTH * GB_HEIGHT],
+            framebuffer: [DEFAULT_PALETTE[0]; GB_WIDTH * GB_HEIGHT],
+            palette: DEFAULT_PALETTE,
             dot_clock: 0,
             scanline: 0,
         }
     }
 
+    pub fn set_palette(&mut self, new_palette: [u32; 4]) {
+        // Remap existing pixels on screen immediately so theme changes feel instant
+        for px in self.framebuffer.iter_mut() {
+            if let Some(idx) = self.palette.iter().position(|&c| c == *px) {
+                *px = new_palette[idx];
+            }
+        }
+        self.palette = new_palette;
+    }
+
     pub fn step(&mut self, cycles: u32, bus: &mut MemoryBus) {
         let lcdc = bus.read_byte(0xFF40);
-        // Bit 7 of LCDC controls whether the LCD is on
         if (lcdc & 0x80) == 0 {
             self.dot_clock = 0;
             self.scanline = 0;
@@ -47,7 +58,6 @@ impl Gpu {
             self.scanline = (self.scanline + 1) % 154;
             bus.write_byte(0xFF44, self.scanline);
 
-            // Trigger VBlank interrupt (bit 0 of IF at 0xFF0F) at scanline 144
             if self.scanline == 144 {
                 let if_reg = bus.read_byte(0xFF0F);
                 bus.write_byte(0xFF0F, if_reg | 0x01);
@@ -59,12 +69,11 @@ impl Gpu {
         let lcdc = bus.read_byte(0xFF40);
         let scy = bus.read_byte(0xFF42);
         let scx = bus.read_byte(0xFF43);
-        let bgp = bus.read_byte(0xFF47); // Background palette register
+        let bgp = bus.read_byte(0xFF47);
 
-        // Bit 0: BG & Window enable
         if (lcdc & 0x01) == 0 {
             let row_start = self.scanline as usize * GB_WIDTH;
-            self.framebuffer[row_start..row_start + GB_WIDTH].fill(DMG_PALETTE[0]);
+            self.framebuffer[row_start..row_start + GB_WIDTH].fill(self.palette[0]);
             return;
         }
 
@@ -95,9 +104,8 @@ impl Gpu {
             let hi = (byte2 >> bit) & 1;
             let color_num = (hi << 1) | lo;
 
-            // Map 2-bit color through BGP palette register
             let shade = ((bgp >> (color_num * 2)) & 0x03) as usize;
-            self.framebuffer[self.scanline as usize * GB_WIDTH + screen_x] = DMG_PALETTE[shade];
+            self.framebuffer[self.scanline as usize * GB_WIDTH + screen_x] = self.palette[shade];
         }
     }
 }
