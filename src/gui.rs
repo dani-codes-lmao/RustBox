@@ -182,7 +182,9 @@ impl eframe::App for RustBoxApp {
                     }
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        self.settings.render_menu(ui);
+                        if self.settings.render_menu(ui) {
+                            self.console.set_palette(self.settings.gb_palette.colors());
+                        }
                     });
                 });
             });
@@ -198,7 +200,6 @@ impl eframe::App for RustBoxApp {
                     });
                 });
             });
-        }
 
         // Game Emulation Loop (paced strictly to the chosen Game FPS setting)
         if !self.paused {
