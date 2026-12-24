@@ -1,4 +1,6 @@
 pub struct BuiltinRom {
+    pub ext: &'static str,
+    pub folder: &'static str,
     pub title: &'static str,
     pub data: &'static [u8],
 }
