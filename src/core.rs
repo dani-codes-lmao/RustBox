@@ -8,4 +8,7 @@ pub trait Console {
     fn resolution(&self) -> (usize, usize);
     fn set_keys(&mut self, keys: &[bool; 16]);
     fn load_rom(&mut self, data: &[u8]);
+
+    /// Optional 4-shade color palette override (used by Game Boy)
+    fn set_palette(&mut self, _palette: [u32; 4]) {}
 }
