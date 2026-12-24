@@ -25,6 +25,7 @@ pub struct RustBoxApp {
     selected_console: ConsoleType,
     console: Box<dyn Console>,
     audio: AudioOut,
+    audio_scratch: Vec<f32>,
     texture: Option<egui::TextureHandle>,
     paused: bool,
     fullscreen: Fullscreen,
@@ -48,6 +49,7 @@ impl RustBoxApp {
             selected_console: ConsoleType::Chip8,
             console,
             audio: AudioOut::new(),
+            audio_scratch: Vec::with_capacity(4096),
             texture: None,
             paused: false,
             fullscreen: Fullscreen::new(),
@@ -71,7 +73,7 @@ impl RustBoxApp {
     }
 
     fn switch_console(&mut self, target: ConsoleType) {
-        self.audio.set_beep(false);
+        self.audio.clear();
         self.selected_console = target;
         self.console = match target {
             ConsoleType::Chip8 => Box::new(Chip8::new()),
@@ -142,7 +144,7 @@ impl eframe::App for RustBoxApp {
                         self.paused = !self.paused;
                         self.emu_accumulator = 0.0;
                         if self.paused {
-                            self.audio.set_beep(false);
+                            self.audio.clear();
                         }
                     }
 
@@ -213,6 +215,12 @@ impl eframe::App for RustBoxApp {
             }
 
             self.audio.set_beep(self.console.is_audio_active());
+            self.audio_scratch.clear();
+            self.console
+                .drain_audio_samples(self.audio.sample_rate(), &mut self.audio_scratch);
+            if !self.audio_scratch.is_empty() {
+                self.audio.push_samples(&self.audio_scratch);
+            }
         } else {
             self.audio.set_beep(false);
         }
