@@ -75,12 +75,15 @@ pub fn render_fps_hud(ctx: &egui::Context, show: bool, game_fps: f32) {
                 ))
                 .inner_margin(egui::Margin::symmetric(10.0, 5.0))
                 .show(ui, |ui| {
-                    ui.label(
-                        egui::RichText::new(format!("⚡ {:.0} FPS", game_fps))
-                            .monospace()
-                            .strong()
-                            .size(13.0)
-                            .color(egui::Color32::from_rgb(100, 240, 160)),
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(format!("⚡ {:.0} FPS", game_fps))
+                                .monospace()
+                                .strong()
+                                .size(13.0)
+                                .color(egui::Color32::from_rgb(100, 240, 160)),
+                        )
+                        .extend(),
                     );
                 });
         });
