@@ -1,4 +1,8 @@
-const DUTY_TABLE: [[u8; 8]; 4] = [, // 12.5%, // 25%, // 50%, // 75%
+const DUTY_TABLE: [[u8; 8]; 4] = [
+    [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 1u8], // 12.5%
+    [1u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 1u8], // 25%
+    [1u8, 0u8, 0u8, 0u8, 0u8, 1u8, 1u8, 1u8], // 50%
+    [0u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 0u8], // 75%
 ];
 
 pub struct PulseChannel {
@@ -229,4 +233,3 @@ impl PulseChannel {
         (dac_in as f32 / 7.5) - 1.0
     }
 }
-
