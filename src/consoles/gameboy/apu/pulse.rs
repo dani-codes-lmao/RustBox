@@ -229,3 +229,4 @@ impl PulseChannel {
         (dac_in as f32 / 7.5) - 1.0
     }
 }
+
