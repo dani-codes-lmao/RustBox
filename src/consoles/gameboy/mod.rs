@@ -1,6 +1,7 @@
 mod cpu;
 mod gpu;
 mod memory;
+mod timer;
 
 use crate::core::Console;
 use cpu::Cpu;
