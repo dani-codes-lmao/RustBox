@@ -52,6 +52,8 @@ fn main() {
 
     for (idx, (ext, folder, title, full_rel_path)) in entries.iter().enumerate() {
         let raw_bytes = fs::read(full_rel_path).unwrap();
+        let raw_size = raw_bytes.len();
+
         let mut encoder = DeflateEncoder::new(Vec::new(), Compression::best());
         encoder.write_all(&raw_bytes).unwrap();
         let compressed = encoder.finish().unwrap();
@@ -61,8 +63,8 @@ fn main() {
         fs::write(&blob_path, &compressed).unwrap();
 
         code.push_str(&format!(
-            "    BuiltinRom {{ ext: {:?}, folder: {:?}, title: {:?}, data: include_bytes!(concat!(env!(\"OUT_DIR\"), \"/compressed_roms/{}\")) }},\n",
-            ext, folder, title, blob_name
+            "    BuiltinRom {{ ext: {:?}, folder: {:?}, title: {:?}, raw_size: {}, data: include_bytes!(concat!(env!(\"OUT_DIR\"), \"/compressed_roms/{}\")) }},\n",
+            ext, folder, title, raw_size, blob_name
         ));
     }
 
