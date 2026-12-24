@@ -10,13 +10,13 @@ pub const DMG_PALETTE: [u32; 4] = [
     0x0F380F, // Darkest green
 ];
 
-pub struct Ppu {
+pub struct Gpu {
     pub framebuffer: [u32; GB_WIDTH * GB_HEIGHT],
     dot_clock: u32,
     scanline: u8,
 }
 
-impl Ppu {
+impl Gpu {
     pub fn new() -> Self {
         Self {
             framebuffer: [DMG_PALETTE[0]; GB_WIDTH * GB_HEIGHT],
