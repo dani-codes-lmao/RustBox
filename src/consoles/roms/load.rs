@@ -1,6 +1,8 @@
 use super::BuiltinRom;
+use flate2::read::DeflateDecoder;
 use rfd::FileDialog;
 use std::fs;
+use std::io::Read;
 
 pub struct LoadedRom {
     pub ext: String,
@@ -42,9 +44,17 @@ pub fn open_external_rom() -> Option<LoadedRom> {
 }
 
 pub fn load_builtin(rom: &BuiltinRom) -> LoadedRom {
+    let mut decoder = DeflateDecoder::new(rom.data);
+    let mut decompressed = Vec::new();
+    let data = if decoder.read_to_end(&mut decompressed).is_ok() {
+        decompressed
+    } else {
+        rom.data.to_vec()
+    };
+
     LoadedRom {
         ext: rom.ext.to_string(),
         display_name: format!("{} (Built-in)", rom.title),
-        data: rom.data.to_vec(),
+        data,
     }
 }
