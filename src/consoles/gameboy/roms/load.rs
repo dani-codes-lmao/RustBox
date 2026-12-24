@@ -8,7 +8,6 @@ pub struct LoadedRom {
     pub data: Vec<u8>,
 }
 
-/// Opens the native OS file picker and reads the selected ROM bytes
 pub fn open_external_rom() -> Option<LoadedRom> {
     let path = FileDialog::new()
         .add_filter("All Supported ROMs", &["ch8", "gb"])
@@ -41,7 +40,6 @@ pub fn open_external_rom() -> Option<LoadedRom> {
     })
 }
 
-/// Wraps a compiled-in ROM into a LoadedRom
 pub fn load_builtin(rom: &BuiltinRom) -> LoadedRom {
     LoadedRom {
         ext: rom.ext.to_string(),
