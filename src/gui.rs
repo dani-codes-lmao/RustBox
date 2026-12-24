@@ -54,6 +54,7 @@ impl RustBoxApp {
             ConsoleType::Chip8 => Box::new(Chip8::new()),
             ConsoleType::GameBoy => Box::new(GameBoy::new()),
         };
+        self.console.set_palette(self.settings.gb_palette.colors());
         self.texture = None;
         self.rom_name = "No ROM Loaded".to_string();
         self.last_rom_data = None;
