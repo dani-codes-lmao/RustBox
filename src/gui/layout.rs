@@ -1,4 +1,4 @@
-use super::file_explorer::render_builtin_explorer;
+use super::file_explorer::RomExplorer;
 use super::fullscreen::Fullscreen;
 use super::settings::{Settings, SettingsChanges};
 use super::ConsoleType;
@@ -17,6 +17,7 @@ pub fn render_top_bar(
     ctx: &egui::Context,
     paused: bool,
     selected_console: ConsoleType,
+    rom_explorer: &mut RomExplorer,
     fullscreen: &mut Fullscreen,
     settings: &mut Settings,
 ) -> TopBarActions {
@@ -40,7 +41,7 @@ pub fn render_top_bar(
                 actions.loaded_rom = open_external_rom();
             }
 
-            if let Some(rom) = render_builtin_explorer(ui) {
+            if let Some(rom) = rom_explorer.render(ui) {
                 actions.loaded_rom = Some(load_builtin(rom));
             }
 
