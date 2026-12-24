@@ -1,5 +1,4 @@
 use eframe::egui;
-use std::time::Duration;
 
 #[derive(PartialEq, Clone, Copy)]
 pub enum FpsCap {
@@ -25,14 +24,15 @@ impl FpsCap {
         }
     }
 
-    pub fn frame_duration(&self) -> Option<Duration> {
+    /// Returns the target emulation step rate in seconds (None = uncapped turbo)
+    pub fn emu_step_duration(&self) -> Option<f64> {
         match self {
-            FpsCap::Fps10 => Some(Duration::from_secs_f64(1.0 / 10.0)),
-            FpsCap::Fps30 => Some(Duration::from_secs_f64(1.0 / 30.0)),
-            FpsCap::Fps60 => Some(Duration::from_secs_f64(1.0 / 60.0)),
-            FpsCap::Fps120 => Some(Duration::from_secs_f64(1.0 / 120.0)),
-            FpsCap::Fps240 => Some(Duration::from_secs_f64(1.0 / 240.0)),
-            FpsCap::Fps480 => Some(Duration::from_secs_f64(1.0 / 480.0)),
+            FpsCap::Fps10 => Some(1.0 / 10.0),
+            FpsCap::Fps30 => Some(1.0 / 30.0),
+            FpsCap::Fps60 => Some(1.0 / 60.0),
+            FpsCap::Fps120 => Some(1.0 / 120.0),
+            FpsCap::Fps240 => Some(1.0 / 240.0),
+            FpsCap::Fps480 => Some(1.0 / 480.0),
             FpsCap::Uncapped => None,
         }
     }
@@ -53,15 +53,14 @@ impl Settings {
         }
     }
 
-    /// Renders the Settings dropdown menu inside the top bar
     pub fn render_menu(&mut self, ui: &mut egui::Ui) {
         ui.menu_button("⚙ Settings", |ui| {
             ui.set_min_width(175.0);
-            ui.checkbox(&mut self.show_fps, "Show FPS");
+            ui.checkbox(&mut self.show_fps, "Show Game FPS");
             ui.checkbox(&mut self.show_controls, "Controls Guide");
             ui.separator();
 
-            ui.menu_button(format!("Cap FPS: {}", self.fps_cap.label()), |ui| {
+            ui.menu_button(format!("Game FPS: {}", self.fps_cap.label()), |ui| {
                 let options = [
                     FpsCap::Fps10,
                     FpsCap::Fps30,
@@ -84,8 +83,7 @@ impl Settings {
         });
     }
 
-    /// Renders the floating FPS pill and optional Controls popup
-    pub fn render_fps_hud(&mut self, ctx: &egui::Context, fps: f32) {
+    pub fn render_fps_hud(&mut self, ctx: &egui::Context, game_fps: f32) {
         if self.show_fps {
             egui::Area::new(egui::Id::new("fps_hud"))
                 .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-16.0, 44.0))
@@ -101,7 +99,7 @@ impl Settings {
                         .inner_margin(egui::Margin::symmetric(10.0, 5.0))
                         .show(ui, |ui| {
                             ui.label(
-                                egui::RichText::new(format!("⚡ {:.0} FPS", fps))
+                                egui::RichText::new(format!("⚡ {:.0} FPS", game_fps))
                                     .monospace()
                                     .strong()
                                     .size(13.0)
