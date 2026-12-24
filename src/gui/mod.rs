@@ -4,6 +4,7 @@ mod file_explorer;
 mod fpscap;
 mod fullscreen;
 mod layout;
+mod resource_monitor;
 mod settings;
 
 use crate::audio::AudioOut;
