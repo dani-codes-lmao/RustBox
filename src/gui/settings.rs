@@ -155,8 +155,8 @@ impl Settings {
         changes
     }
 
-    pub fn render_overlays(&mut self, ctx: &egui::Context, game_fps: f32) {
-        render_fps_hud(ctx, self.show_fps, game_fps);
+    pub fn render_overlays(&mut self, ctx: &egui::Context, rom_loaded: bool, game_fps: f32) {
+        render_fps_hud(ctx, self.show_fps, rom_loaded, game_fps);
         self.resource_monitor.render(ctx, self.show_fps);
         render_controls_window(ctx, &mut self.show_controls);
     }
