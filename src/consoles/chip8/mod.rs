@@ -9,6 +9,8 @@ pub struct Chip8 {
     cpu: Cpu,
     memory: Memory,
     display: [u32; WIDTH * HEIGHT],
+    frame_buffer: [u32; WIDTH * HEIGHT],
+    palette: [u32; 2], // [background, foreground]
     rom_loaded: bool,
 }
 
@@ -18,7 +20,17 @@ impl Chip8 {
             cpu: Cpu::new(),
             memory: Memory::new(),
             display: [0; WIDTH * HEIGHT],
+            frame_buffer: [0; WIDTH * HEIGHT],
+            palette: [0x000000, 0xFFFFFF],
             rom_loaded: false,
+        }
+    }
+
+    fn refresh_frame_buffer(&mut self) {
+        let bg = self.palette[0];
+        let fg = self.palette[1];
+        for (dst, &src) in self.frame_buffer.iter_mut().zip(self.display.iter()) {
+            *dst = if src != 0 { fg } else { bg };
         }
     }
 }
@@ -36,10 +48,11 @@ impl Console for Chip8 {
             self.cpu.step(&mut self.memory, &mut self.display);
         }
         self.cpu.tick_timers();
+        self.refresh_frame_buffer();
     }
 
     fn get_frame_buffer(&self) -> &[u32] {
-        &self.display
+        &self.frame_buffer
     }
 
     fn resolution(&self) -> (usize, usize) {
@@ -53,6 +66,17 @@ impl Console for Chip8 {
     fn load_rom(&mut self, data: &[u8]) {
         self.memory.load_rom(data);
         self.cpu.pc = 0x200;
+        self.display.fill(0);
         self.rom_loaded = true;
+        self.refresh_frame_buffer();
+    }
+
+    fn set_palette(&mut self, palette: [u32; 4]) {
+        self.palette = [palette[0], palette[1]];
+        self.refresh_frame_buffer();
+    }
+
+    fn is_audio_active(&self) -> bool {
+        self.rom_loaded && self.cpu.sound_timer > 0
     }
 }
