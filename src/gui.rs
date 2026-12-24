@@ -5,7 +5,7 @@ use crate::settings::Settings;
 use eframe::egui;
 use rfd::FileDialog;
 use std::fs;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 #[derive(PartialEq, Clone, Copy)]
 enum ConsoleType {
@@ -23,14 +23,14 @@ pub struct RustBoxApp {
     last_rom_data: Option<Vec<u8>>,
     settings: Settings,
     last_frame_time: Instant,
-    next_frame_deadline: Instant,
     emu_accumulator: f64,
-    fps: f32,
+    game_fps: f32,
+    fps_timer: f64,
+    ticks_this_second: u32,
 }
 
 impl RustBoxApp {
     pub fn new() -> Self {
-        let now = Instant::now();
         Self {
             selected_console: ConsoleType::Chip8,
             console: Box::new(Chip8::new()),
@@ -40,10 +40,11 @@ impl RustBoxApp {
             rom_name: "No ROM Loaded".to_string(),
             last_rom_data: None,
             settings: Settings::new(),
-            last_frame_time: now,
-            next_frame_deadline: now,
+            last_frame_time: Instant::now(),
             emu_accumulator: 0.0,
-            fps: 60.0,
+            game_fps: 60.0,
+            fps_timer: 0.0,
+            ticks_this_second: 0,
         }
     }
 
@@ -135,39 +136,11 @@ impl eframe::App for RustBoxApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.fullscreen.handle_hotkeys(ctx);
 
-        // 1. Exact FPS Pacer
-        if let Some(target_dt) = self.settings.fps_cap.frame_duration() {
-            let now = Instant::now();
-            if now < self.next_frame_deadline {
-                let remaining = self.next_frame_deadline - now;
-                if remaining > Duration::from_millis(2) {
-                    std::thread::sleep(remaining - Duration::from_millis(2));
-                }
-                while Instant::now() < self.next_frame_deadline {
-                    std::hint::spin_loop();
-                }
-            }
-            let frame_start = Instant::now();
-            self.next_frame_deadline = if frame_start - self.next_frame_deadline > target_dt {
-                frame_start + target_dt
-            } else {
-                self.next_frame_deadline + target_dt
-            };
-        } else {
-            self.next_frame_deadline = Instant::now();
-        }
-
-        // 2. Measure true elapsed frame time & smooth FPS readout
         let now = Instant::now();
         let dt = now.duration_since(self.last_frame_time).as_secs_f64();
         self.last_frame_time = now;
 
-        if dt > 0.0 {
-            let instant_fps = (1.0 / dt) as f32;
-            self.fps = self.fps * 0.9 + instant_fps * 0.1;
-        }
-
-        // Only show Top & Bottom UI bars when NOT in Fullscreen Game mode
+        // Top & Bottom UI bars (always responsive regardless of Game FPS cap)
         if !self.fullscreen.active {
             egui::TopBottomPanel::top("top_bar").show(ctx, |ui| {
                 ui.horizontal(|ui| {
@@ -226,18 +199,36 @@ impl eframe::App for RustBoxApp {
             });
         }
 
-        // 3. Delta-locked emulation step
+        // Game Emulation Loop (paced strictly to the chosen Game FPS setting)
         if !self.paused {
             let keys = Self::poll_keys(ctx);
             self.console.set_keys(&keys);
 
-            self.emu_accumulator += dt.min(0.25);
-            const EMU_STEP: f64 = 1.0 / 60.0;
-
-            while self.emu_accumulator >= EMU_STEP {
-                self.console.tick_frame();
-                self.emu_accumulator -= EMU_STEP;
+            match self.settings.fps_cap.emu_step_duration() {
+                Some(emu_step) => {
+                    self.emu_accumulator += dt.min(0.25);
+                    while self.emu_accumulator >= emu_step {
+                        self.console.tick_frame();
+                        self.emu_accumulator -= emu_step;
+                        self.ticks_this_second += 1;
+                    }
+                }
+                None => {
+                    // Uncapped: run 8 ticks per UI frame
+                    for _ in 0..8 {
+                        self.console.tick_frame();
+                        self.ticks_this_second += 1;
+                    }
+                }
             }
+        }
+
+        // Measure actual emulated Game FPS once every 0.25s
+        self.fps_timer += dt;
+        if self.fps_timer >= 0.25 {
+            self.game_fps = self.ticks_this_second as f32 / self.fps_timer as f32;
+            self.ticks_this_second = 0;
+            self.fps_timer = 0.0;
         }
 
         let (width, height) = self.console.resolution();
@@ -263,7 +254,7 @@ impl eframe::App for RustBoxApp {
         });
         texture.set(color_image, egui::TextureOptions::NEAREST);
 
-        // 4. Center Viewport
+        // Center Viewport
         egui::CentralPanel::default()
             .frame(self.fullscreen.panel_frame(ctx))
             .show(ctx, |ui| {
@@ -283,9 +274,7 @@ impl eframe::App for RustBoxApp {
                 });
             });
 
-        // 5. Floating FPS HUD Pill & Controls Guide
-        self.settings.render_fps_hud(ctx, self.fps);
-
+        self.settings.render_fps_hud(ctx, self.game_fps);
         ctx.request_repaint();
     }
 }
