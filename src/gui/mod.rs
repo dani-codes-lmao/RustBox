@@ -1,20 +1,23 @@
 mod audiocontrols;
 mod controls;
+mod emulation;
 mod file_explorer;
 mod fpscap;
 mod fullscreen;
 mod layout;
 mod resource_monitor;
+mod screen_dirty;
 mod settings;
 
 use crate::audio::AudioOut;
 use crate::consoles::roms::load::LoadedRom;
 use crate::consoles::{chip8::Chip8, gameboy::GameBoy, gameboycolor::GameBoyColor};
 use crate::core::Console;
-use controls::poll_keys;
 use eframe::egui;
+use emulation::EmulationRunner;
 use fullscreen::Fullscreen;
 use layout::{render_status_bar, render_top_bar, render_viewport};
+use screen_dirty::ScreenRenderer;
 use settings::Settings;
 use std::time::Instant;
 
@@ -29,18 +32,15 @@ pub struct RustBoxApp {
     selected_console: ConsoleType,
     console: Box<dyn Console>,
     audio: AudioOut,
-    audio_scratch: Vec<f32>,
-    texture: Option<egui::TextureHandle>,
+    runner: EmulationRunner,
+    screen: ScreenRenderer,
+    rom_loaded: bool,
     paused: bool,
     fullscreen: Fullscreen,
     rom_name: String,
     last_rom_data: Option<Vec<u8>>,
     settings: Settings,
     last_frame_time: Instant,
-    emu_accumulator: f64,
-    game_fps: f32,
-    fps_timer: f64,
-    ticks_this_second: u32,
 }
 
 impl RustBoxApp {
@@ -56,18 +56,15 @@ impl RustBoxApp {
             selected_console: ConsoleType::Chip8,
             console,
             audio,
-            audio_scratch: Vec::with_capacity(4096),
-            texture: None,
+            runner: EmulationRunner::new(),
+            screen: ScreenRenderer::new(),
+            rom_loaded: false,
             paused: false,
             fullscreen: Fullscreen::new(),
             rom_name: "No ROM Loaded".to_string(),
             last_rom_data: None,
             settings,
             last_frame_time: Instant::now(),
-            emu_accumulator: 0.0,
-            game_fps: 60.0,
-            fps_timer: 0.0,
-            ticks_this_second: 0,
         }
     }
 
@@ -77,6 +74,7 @@ impl RustBoxApp {
             ConsoleType::GameBoy | ConsoleType::GameBoyColor => self.settings.gb_palette.colors(),
         };
         self.console.set_palette(colors);
+        self.screen.mark_dirty();
     }
 
     fn switch_console(&mut self, target: ConsoleType) {
@@ -88,10 +86,11 @@ impl RustBoxApp {
             ConsoleType::GameBoyColor => Box::new(GameBoyColor::new()),
         };
         self.apply_active_palette();
-        self.texture = None;
+        self.screen.reset();
+        self.rom_loaded = false;
         self.rom_name = "No ROM Loaded".to_string();
         self.last_rom_data = None;
-        self.emu_accumulator = 0.0;
+        self.runner.reset_timing();
     }
 
     fn apply_loaded_rom(&mut self, loaded: LoadedRom) {
@@ -105,8 +104,10 @@ impl RustBoxApp {
         self.console.load_rom(&loaded.data);
         self.last_rom_data = Some(loaded.data);
         self.rom_name = loaded.display_name;
+        self.rom_loaded = true;
         self.paused = false;
-        self.emu_accumulator = 0.0;
+        self.screen.mark_dirty();
+        self.runner.reset_timing();
     }
 
     fn reset_console(&mut self) {
@@ -119,6 +120,8 @@ impl RustBoxApp {
             self.console.load_rom(&data);
             self.last_rom_data = Some(data);
             self.rom_name = saved_name;
+            self.rom_loaded = true;
+            self.screen.mark_dirty();
         }
     }
 }
@@ -145,7 +148,7 @@ impl eframe::App for RustBoxApp {
             }
             if actions.toggle_pause {
                 self.paused = !self.paused;
-                self.emu_accumulator = 0.0;
+                self.runner.reset_timing();
                 if self.paused {
                     self.audio.clear();
                 }
@@ -171,72 +174,24 @@ impl eframe::App for RustBoxApp {
             );
         }
 
-        if !self.paused {
-            let keys = poll_keys(ctx);
-            self.console.set_keys(&keys);
+        let actively_running = self.rom_loaded && !self.paused;
 
-            match self.settings.fps_cap.emu_step_duration() {
-                Some(emu_step) => {
-                    self.emu_accumulator += dt.min(0.25);
-                    while self.emu_accumulator >= emu_step {
-                        self.console.tick_frame();
-                        self.emu_accumulator -= emu_step;
-                        self.ticks_this_second += 1;
-                    }
-                }
-                None => {
-                    for _ in 0..8 {
-                        self.console.tick_frame();
-                        self.ticks_this_second += 1;
-                    }
-                }
-            }
-
-            self.audio.set_beep(self.console.is_audio_active());
-            self.audio_scratch.clear();
-            self.console
-                .drain_audio_samples(self.audio.sample_rate(), &mut self.audio_scratch);
-            if !self.audio_scratch.is_empty() {
-                self.audio.push_samples(&self.audio_scratch);
-            }
-        } else {
-            self.audio.set_beep(false);
+        if self.runner.step(
+            ctx,
+            dt,
+            actively_running,
+            self.settings.fps_cap,
+            self.console.as_mut(),
+            &self.audio,
+        ) {
+            self.screen.mark_dirty();
         }
 
-        self.fps_timer += dt;
-        if self.fps_timer >= 0.25 {
-            self.game_fps = self.ticks_this_second as f32 / self.fps_timer as f32;
-            self.ticks_this_second = 0;
-            self.fps_timer = 0.0;
-        }
+        let resolution = self.console.resolution();
+        let texture = self.screen.texture(ctx, self.console.as_ref());
+        render_viewport(ctx, &self.fullscreen, texture, resolution);
 
-        let (width, height) = self.console.resolution();
-        let pixels: Vec<egui::Color32> = self
-            .console
-            .get_frame_buffer()
-            .iter()
-            .map(|&px| {
-                egui::Color32::from_rgb(
-                    ((px >> 16) & 0xFF) as u8,
-                    ((px >> 8) & 0xFF) as u8,
-                    (px & 0xFF) as u8,
-                )
-            })
-            .collect();
-
-        let color_image = egui::ColorImage {
-            size: [width, height],
-            pixels,
-        };
-
-        let texture = self.texture.get_or_insert_with(|| {
-            ctx.load_texture("emu_screen", color_image.clone(), egui::TextureOptions::NEAREST)
-        });
-        texture.set(color_image, egui::TextureOptions::NEAREST);
-
-        render_viewport(ctx, &self.fullscreen, texture, (width, height));
-
-        self.settings.render_overlays(ctx, self.game_fps);
-        ctx.request_repaint();
+        self.settings.render_overlays(ctx, self.runner.game_fps);
+        ScreenRenderer::schedule_repaint(ctx, actively_running, self.settings.resource_monitor.enabled);
     }
 }
