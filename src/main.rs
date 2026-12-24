@@ -2,6 +2,7 @@
 
 mod consoles;
 mod core;
+mod fullscreen;
 mod gui;
 mod settings;
 
