@@ -27,7 +27,7 @@ impl GameBoyColor {
 
 impl Console for GameBoyColor {
     fn name(&self) -> &'static str {
-        if self.bus.double_speed {
+        if self.bus.is_double_speed() {
             "Game Boy Color (2x)"
         } else {
             "Game Boy Color"
@@ -39,9 +39,11 @@ impl Console for GameBoyColor {
             return;
         }
 
-        // In CGB Double Speed mode, CPU & Timer run at 8.38 MHz (140,448 T-cycles/frame)
-        // while GPU & APU remain locked to real-time 4.19 MHz (70,224 dot/base cycles/frame).
-        let target_cycles = if self.bus.double_speed { 140_448 } else { 70_224 };
+        let target_cycles = if self.bus.is_double_speed() {
+            140_448
+        } else {
+            70_224
+        };
         let mut cycles_this_frame = 0;
 
         while cycles_this_frame < target_cycles {
@@ -52,7 +54,7 @@ impl Console for GameBoyColor {
                 self.bus.write_byte(0xFF0F, if_reg | 0x04);
             }
 
-            let base_cycles = if self.bus.double_speed {
+            let base_cycles = if self.bus.is_double_speed() {
                 cpu_cycles / 2
             } else {
                 cpu_cycles
