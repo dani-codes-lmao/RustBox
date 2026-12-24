@@ -1,6 +1,6 @@
 use super::gpu_stats::{GpuSampler, GpuUsage};
 use std::time::{Duration, Instant};
-use sysinfo::{Disks, Pid, ProcessesToUpdate, System};
+use sysinfo::{Pid, ProcessesToUpdate, System};
 
 #[derive(Clone, Copy, Default)]
 pub struct ResourceSnapshot {
@@ -21,11 +21,9 @@ pub struct ResourceSnapshot {
 
 pub struct ResourceSampler {
     sys: System,
-    disks: Disks,
     gpu: GpuSampler,
     pid: Pid,
     last_sample: Instant,
-    prev_sys_disk_bytes: u64,
     pub snapshot: ResourceSnapshot,
 }
 
@@ -36,31 +34,15 @@ impl ResourceSampler {
         let mut sys = System::new();
         sys.refresh_cpu_usage();
         sys.refresh_memory();
-        sys.refresh_processes(ProcessesToUpdate::Some(&[pid]), true);
-
-        let disks = Disks::new_with_refreshed_list();
-        let prev_sys_disk_bytes = Self::total_disk_bytes(&disks);
+        sys.refresh_processes(ProcessesToUpdate::All, true);
 
         Self {
             sys,
-            disks,
             gpu: GpuSampler::new(pid_u32),
             pid,
             last_sample: Instant::now() - Duration::from_secs(2),
-            prev_sys_disk_bytes,
             snapshot: ResourceSnapshot::default(),
         }
-    }
-
-    fn total_disk_bytes(disks: &Disks) -> u64 {
-        disks
-            .list()
-            .iter()
-            .map(|d| {
-                let u = d.usage();
-                u.read_bytes + u.written_bytes
-            })
-            .sum()
     }
 
     pub fn update_if_due(&mut self) {
@@ -73,9 +55,7 @@ impl ResourceSampler {
 
         self.sys.refresh_cpu_usage();
         self.sys.refresh_memory();
-        self.sys
-            .refresh_processes(ProcessesToUpdate::Some(&[self.pid]), true);
-        self.disks.refresh(false);
+        self.sys.refresh_processes(ProcessesToUpdate::All, true);
 
         let num_cpus = self.sys.cpus().len().max(1) as f32;
         let sys_cpu_pct = self.sys.global_cpu_usage().clamp(0.0, 100.0);
@@ -90,10 +70,17 @@ impl ResourceSampler {
             0.0
         };
 
-        let cur_sys_disk = Self::total_disk_bytes(&self.disks);
-        let delta_sys_disk = cur_sys_disk.saturating_sub(self.prev_sys_disk_bytes);
-        self.prev_sys_disk_bytes = cur_sys_disk;
-        let sys_disk_mb_s = (delta_sys_disk as f32) / (1024.0 * 1024.0 * elapsed.max(0.01));
+        let total_sys_disk_bytes: u64 = self
+            .sys
+            .processes()
+            .values()
+            .map(|p| {
+                let du = p.disk_usage();
+                du.read_bytes + du.written_bytes
+            })
+            .sum();
+        let sys_disk_mb_s =
+            (total_sys_disk_bytes as f32) / (1024.0 * 1024.0 * elapsed.max(0.01));
 
         let (app_cpu_pct, app_ram_mb, app_disk_mb_s) =
             if let Some(proc_info) = self.sys.process(self.pid) {
