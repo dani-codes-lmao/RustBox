@@ -34,47 +34,56 @@ jobs:
       - name: Pre-Test (Syntax & Type Check)
         run: cargo check --target x86_64-pc-windows-gnu
 
-      # 2. BUILD: Compile Windows EXE with symbols ready for extraction
+      # 2. BUILD: Statically link MinGW runtime (no external libwinpthread/libgcc DLLs needed!)
       - name: Build Windows EXE
+        env:
+          RUSTFLAGS: "-C target-feature=+crt-static -C link-args=-static"
         run: cargo build --release --target x86_64-pc-windows-gnu
 
-      # 3. EXTRACT DEBUG SYMBOLS & PACKAGE TWO ZIPS
-      - name: Package Release ZIPs
+      # 3. EXTRACT PRIVATE DEBUG SYMBOLS & PACKAGE USER ZIPS
+      - name: Extract Debug Symbols & Package ZIPs
         run: |
-          mkdir -p dist/standalone dist/portable/roms
+          mkdir -p dist/symbols dist/standalone dist/portable/roms
 
-          # Extract debug symbols into external rustbox.dbg
-          x86_64-w64-mingw32-objcopy --only-keep-debug \
-            target/x86_64-pc-windows-gnu/release/rustbox.exe \
-            dist/portable/rustbox.dbg
+          # Copy unstripped binary into working dir for clean relative debuglink paths
+          cp target/x86_64-pc-windows-gnu/release/rustbox.exe dist/symbols/rustbox.exe
 
-          # Strip symbols from the .exe so it shrinks from ~200MB to ~12-15MB
-          x86_64-w64-mingw32-strip --strip-debug --strip-unneeded \
-            target/x86_64-pc-windows-gnu/release/rustbox.exe
+          (
+            cd dist/symbols
+            # Extract debug symbols into standalone rustbox.dbg
+            x86_64-w64-mingw32-objcopy --only-keep-debug rustbox.exe rustbox.dbg
+            # Strip symbols out of rustbox.exe (~12-15MB)
+            x86_64-w64-mingw32-strip --strip-debug --strip-unneeded rustbox.exe
+            # Embed clean relative filename "rustbox.dbg" + CRC checksum
+            x86_64-w64-mingw32-objcopy --add-gnu-debuglink=rustbox.dbg rustbox.exe
+          )
 
-          # Link the stripped .exe to its external .dbg file
-          x86_64-w64-mingw32-objcopy --add-gnu-debuglink=dist/portable/rustbox.dbg \
-            target/x86_64-pc-windows-gnu/release/rustbox.exe
-
-          # ZIP 1: Single standalone EXE (no extra files needed)
-          cp target/x86_64-pc-windows-gnu/release/rustbox.exe dist/standalone/
+          # ZIP 1: True single-file standalone EXE (statically linked, zero DLLs required)
+          cp dist/symbols/rustbox.exe dist/standalone/
           (cd dist/standalone && zip -r ../../rustbox-standalone.zip .)
 
-          # ZIP 2: Portable bundle (small EXE + external .dbg symbols + runtime DLLs + roms/)
-          cp target/x86_64-pc-windows-gnu/release/rustbox.exe dist/portable/
-          cp /usr/x86_64-w64-mingw32/lib/libwinpthread-1.dll dist/portable/ 2>/dev/null || true
-          cp /usr/lib/gcc/x86_64-w64-mingw32/*-posix/libgcc_s_seh-1.dll dist/portable/ 2>/dev/null || true
+          # ZIP 2: Portable folder bundle (ready-to-use folder layout with roms/ & README)
+          cp dist/symbols/rustbox.exe dist/portable/
           echo "Drop your .ch8 and .gb ROMs into the roms/ folder!" > dist/portable/README.txt
           (cd dist/portable && zip -r ../../rustbox-portable.zip .)
 
-      # 4. AFTER-TEST: Verify both ZIP archives exist and are non-empty
-      - name: After-Test (Verify Archives)
+      # 4. AFTER-TEST: Verify ZIPs and non-empty debug symbols
+      - name: After-Test (Verify Archives & Symbols)
         run: |
           test -s rustbox-standalone.zip
           test -s rustbox-portable.zip
-          ls -lh rustbox-standalone.zip rustbox-portable.zip
+          test -s dist/symbols/rustbox.dbg
+          ls -lh rustbox-standalone.zip rustbox-portable.zip dist/symbols/rustbox.dbg
 
-      # 5. UPLOAD ARTIFACTS (Downloadable from Actions tab on every push)
+      # 5A. PRIVATE ARTIFACT: Debug symbols only for you (never shipped in public releases)
+      - name: Upload Private Debug Symbols (.dbg)
+        uses: actions/upload-artifact@v6
+        with:
+          name: rustbox-debug-symbols
+          path: dist/symbols/rustbox.dbg
+          if-no-files-found: error
+
+      # 5B. ARTIFACT: Downloadable ZIPs from Actions tab on every push
       - name: Upload Test ZIPs (Actions Artifacts)
         uses: actions/upload-artifact@v6
         with:
@@ -95,14 +104,12 @@ jobs:
           if [[ "$MSG" == *"[release]"* ]]; then
             TAG="v${BASE_VER}"
             echo "prerelease=false" >> $GITHUB_OUTPUT
-            # Compare against last FULL release so all beta commits are included
             PREV_TAG=$(git tag -l "v*" --sort=-creatordate | grep -v -- "-beta" | head -n1 || echo "")
           else
             COUNT=$(git tag -l "v${BASE_VER}-beta*" | wc -l)
             NEXT=$((COUNT + 1))
             TAG="v${BASE_VER}-beta${NEXT}"
             echo "prerelease=true" >> $GITHUB_OUTPUT
-            # Compare against most recent tag (beta or full release)
             PREV_TAG=$(git tag -l "v*" --sort=-creatordate | head -n1 || echo "")
           fi
 
@@ -121,11 +128,11 @@ jobs:
             echo ""
             echo "---"
             echo "### Downloads"
-            echo "* **\`rustbox-standalone.zip\`** — Single standalone \`rustbox.exe\` (no extra files required)"
-            echo "* **\`rustbox-portable.zip\`** — Portable folder setup with external \`.dbg\` symbols, runtime DLLs, and a \`roms/\` folder"
+            echo "* **\`rustbox-standalone.zip\`** — Single standalone \`rustbox.exe\` (statically linked, no extra files required)"
+            echo "* **\`rustbox-portable.zip\`** — Ready-to-use portable folder setup with a \`roms/\` directory"
           } > release_notes.md
 
-      # 7. PUBLISH GITHUB RELEASE
+      # 7. PUBLISH GITHUB RELEASE (Ships ONLY the two clean user ZIPs)
       - name: Publish GitHub Release
         if: steps.version.outputs.tag != ''
         uses: softprops/action-gh-release@v2
