@@ -34,48 +34,37 @@ jobs:
       - name: Pre-Test (Syntax & Type Check)
         run: cargo check --target x86_64-pc-windows-gnu
 
-      # 2. BUILD: Statically link MinGW runtime (no external libwinpthread/libgcc DLLs needed!)
+      # 2. BUILD: Statically linked 8MB Windows EXE (no DLLs needed)
       - name: Build Windows EXE
         env:
           RUSTFLAGS: "-C target-feature=+crt-static -C link-args=-static"
         run: cargo build --release --target x86_64-pc-windows-gnu
 
-      # 3. EXTRACT PRIVATE DEBUG SYMBOLS & PACKAGE USER ZIPS
-      - name: Extract Debug Symbols & Package ZIPs
+      # 3. EXTRACT PRIVATE DEBUG SYMBOLS & PACKAGE SINGLE ZIP
+      - name: Package Release ZIP
         run: |
-          mkdir -p dist/symbols dist/standalone dist/portable/roms
+          mkdir -p dist/symbols dist/release
 
-          # Copy unstripped binary into working dir for clean relative debuglink paths
           cp target/x86_64-pc-windows-gnu/release/rustbox.exe dist/symbols/rustbox.exe
 
           (
             cd dist/symbols
-            # Extract debug symbols into standalone rustbox.dbg
             x86_64-w64-mingw32-objcopy --only-keep-debug rustbox.exe rustbox.dbg
-            # Strip symbols out of rustbox.exe (~12-15MB)
             x86_64-w64-mingw32-strip --strip-debug --strip-unneeded rustbox.exe
-            # Embed clean relative filename "rustbox.dbg" + CRC checksum
             x86_64-w64-mingw32-objcopy --add-gnu-debuglink=rustbox.dbg rustbox.exe
           )
 
-          # ZIP 1: True single-file standalone EXE (statically linked, zero DLLs required)
-          cp dist/symbols/rustbox.exe dist/standalone/
-          (cd dist/standalone && zip -r ../../rustbox-standalone.zip .)
+          cp dist/symbols/rustbox.exe dist/release/
+          (cd dist/release && zip -r ../../rustbox-windows.zip .)
 
-          # ZIP 2: Portable folder bundle (ready-to-use folder layout with roms/ & README)
-          cp dist/symbols/rustbox.exe dist/portable/
-          echo "Drop your .ch8 and .gb ROMs into the roms/ folder!" > dist/portable/README.txt
-          (cd dist/portable && zip -r ../../rustbox-portable.zip .)
-
-      # 4. AFTER-TEST: Verify ZIPs and non-empty debug symbols
-      - name: After-Test (Verify Archives & Symbols)
+      # 4. AFTER-TEST: Verify ZIP and debug symbols
+      - name: After-Test (Verify Archive & Symbols)
         run: |
-          test -s rustbox-standalone.zip
-          test -s rustbox-portable.zip
+          test -s rustbox-windows.zip
           test -s dist/symbols/rustbox.dbg
-          ls -lh rustbox-standalone.zip rustbox-portable.zip dist/symbols/rustbox.dbg
+          ls -lh rustbox-windows.zip dist/symbols/rustbox.dbg
 
-      # 5A. PRIVATE ARTIFACT: Debug symbols only for you (never shipped in public releases)
+      # 5A. PRIVATE ARTIFACT: Debug symbols only for you
       - name: Upload Private Debug Symbols (.dbg)
         uses: actions/upload-artifact@v6
         with:
@@ -83,14 +72,12 @@ jobs:
           path: dist/symbols/rustbox.dbg
           if-no-files-found: error
 
-      # 5B. ARTIFACT: Downloadable ZIPs from Actions tab on every push
-      - name: Upload Test ZIPs (Actions Artifacts)
+      # 5B. ARTIFACT: Downloadable ZIP from Actions tab on every push
+      - name: Upload Test ZIP (Actions Artifact)
         uses: actions/upload-artifact@v6
         with:
-          name: rustbox-windows-builds
-          path: |
-            rustbox-standalone.zip
-            rustbox-portable.zip
+          name: rustbox-windows
+          path: rustbox-windows.zip
           if-no-files-found: error
 
       # 6. CALCULATE NEXT RELEASE TAG & CHANGELOG ([beta] or [release])
@@ -127,12 +114,10 @@ jobs:
             echo "$COMMITS"
             echo ""
             echo "---"
-            echo "### Downloads"
-            echo "* **\`rustbox-standalone.zip\`** — Single standalone \`rustbox.exe\` (statically linked, no extra files required)"
-            echo "* **\`rustbox-portable.zip\`** — Ready-to-use portable folder setup with a \`roms/\` directory"
+            echo "**Download \`rustbox-windows.zip\` below, extract \`rustbox.exe\`, and run.**"
           } > release_notes.md
 
-      # 7. PUBLISH GITHUB RELEASE (Ships ONLY the two clean user ZIPs)
+      # 7. PUBLISH GITHUB RELEASE
       - name: Publish GitHub Release
         if: steps.version.outputs.tag != ''
         uses: softprops/action-gh-release@v2
@@ -141,7 +126,5 @@ jobs:
           name: RustBox ${{ steps.version.outputs.tag }}
           prerelease: ${{ steps.version.outputs.prerelease }}
           body_path: release_notes.md
-          files: |
-            rustbox-standalone.zip
-            rustbox-portable.zip
+          files: rustbox-windows.zip
           fail_on_unmatched_files: true
