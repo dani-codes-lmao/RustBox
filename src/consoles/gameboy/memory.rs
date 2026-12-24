@@ -1,5 +1,8 @@
+use super::timer::Timer;
+
 pub struct MemoryBus {
     rom: Vec<u8>,
+    rom_bank: usize,
     pub vram: [u8; 0x2000],
     eram: [u8; 0x2000],
     wram: [u8; 0x2000],
@@ -8,19 +11,20 @@ pub struct MemoryBus {
     hram: [u8; 0x7F],
     pub ie: u8,
     pub keys: [bool; 16],
+    pub timer: Timer,
 }
 
 impl MemoryBus {
     pub fn new() -> Self {
         let mut io = [0; 0x80];
-        // Post-boot hardware defaults so games enable LCD & palette right away
-        io[0x40] = 0x91; // LCDC: LCD On, BG On, 0x8000 tile data
-        io[0x47] = 0xFC; // BGP: Standard 4-shade palette
+        io[0x40] = 0x91; // LCDC
+        io[0x47] = 0xFC; // BGP
         io[0x48] = 0xFF; // OBP0
         io[0x49] = 0xFF; // OBP1
 
         Self {
             rom: vec![0; 0x8000],
+            rom_bank: 1,
             vram: [0; 0x2000],
             eram: [0; 0x2000],
             wram: [0; 0x2000],
@@ -29,28 +33,26 @@ impl MemoryBus {
             hram: [0; 0x7F],
             ie: 0,
             keys: [false; 16],
+            timer: Timer::new(),
         }
     }
 
     pub fn load_rom(&mut self, data: &[u8]) {
         self.rom = data.to_vec();
+        self.rom_bank = 1;
     }
 
     fn read_joypad(&self) -> u8 {
         let select = self.io[0x00];
         let mut res = 0xCF | (select & 0x30);
 
-        // Key indices from gui.rs poll_keys:
-        // 0:X(A), 4:Q, 5:W(Up), 6:E, 7:A(Left), 8:S(Down), 9:D(Right), 10:Z(B), 13:R(Start), 14:F(Select)
         if (select & 0x10) == 0 {
-            // Direction keys selected (active-low: 0 = pressed)
             if self.keys[9] { res &= !0x01; } // Right (D)
             if self.keys[7] { res &= !0x02; } // Left (A)
             if self.keys[5] { res &= !0x04; } // Up (W)
             if self.keys[8] { res &= !0x08; } // Down (S)
         }
         if (select & 0x20) == 0 {
-            // Action buttons selected (active-low: 0 = pressed)
             if self.keys[0] { res &= !0x01; }  // A (X)
             if self.keys[10] { res &= !0x02; } // B (Z)
             if self.keys[14] { res &= !0x04; } // Select (F)
@@ -61,13 +63,22 @@ impl MemoryBus {
 
     pub fn read_byte(&self, addr: u16) -> u8 {
         match addr {
-            0x0000..=0x7FFF => self.rom.get(addr as usize).copied().unwrap_or(0xFF),
+            0x0000..=0x3FFF => self.rom.get(addr as usize).copied().unwrap_or(0xFF),
+            0x4000..=0x7FFF => {
+                let offset = (self.rom_bank * 0x4000) + ((addr - 0x4000) as usize);
+                self.rom.get(offset).copied().unwrap_or(0xFF)
+            }
             0x8000..=0x9FFF => self.vram[(addr - 0x8000) as usize],
             0xA000..=0xBFFF => self.eram[(addr - 0xA000) as usize],
             0xC000..=0xDFFF => self.wram[(addr - 0xC000) as usize],
             0xE000..=0xFDFF => self.wram[(addr - 0xE000) as usize],
             0xFE00..=0xFE9F => self.oam[(addr - 0xFE00) as usize],
             0xFF00 => self.read_joypad(),
+            0xFF04 => self.timer.read_div(),
+            0xFF05 => self.timer.tima,
+            0xFF06 => self.timer.tma,
+            0xFF07 => self.timer.tac | 0xF8,
+            0xFF0F => self.io[0x0F] | 0xE0,
             0xFF01..=0xFF7F => self.io[(addr - 0xFF00) as usize],
             0xFF80..=0xFFFE => self.hram[(addr - 0xFF80) as usize],
             0xFFFF => self.ie,
@@ -77,14 +88,21 @@ impl MemoryBus {
 
     pub fn write_byte(&mut self, addr: u16, val: u8) {
         match addr {
+            0x2000..=0x3FFF => {
+                let bank = (val as usize) & 0x7F;
+                self.rom_bank = if bank == 0 { 1 } else { bank };
+            }
             0x8000..=0x9FFF => self.vram[(addr - 0x8000) as usize] = val,
             0xA000..=0xBFFF => self.eram[(addr - 0xA000) as usize] = val,
             0xC000..=0xDFFF => self.wram[(addr - 0xC000) as usize] = val,
             0xE000..=0xFDFF => self.wram[(addr - 0xE000) as usize] = val,
             0xFE00..=0xFE9F => self.oam[(addr - 0xFE00) as usize] = val,
             0xFF00 => self.io[0x00] = val & 0x30,
+            0xFF04 => self.timer.reset_div(),
+            0xFF05 => self.timer.tima = val,
+            0xFF06 => self.timer.tma = val,
+            0xFF07 => self.timer.tac = val & 0x07,
             0xFF46 => {
-                // OAM DMA Transfer: copy 160 bytes from (val << 8) to 0xFE00..0xFE9F
                 let src_base = (val as u16) << 8;
                 for i in 0..0xA0u16 {
                     let byte = self.read_byte(src_base + i);
