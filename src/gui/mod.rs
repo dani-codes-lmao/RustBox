@@ -4,16 +4,14 @@ mod fpscap;
 mod fullscreen;
 mod settings;
 
-use crate::consoles::roms::BuiltinRom;
+use crate::consoles::roms::load::{load_builtin, open_external_rom, LoadedRom};
 use crate::consoles::{chip8::Chip8, gameboy::GameBoy};
 use crate::core::Console;
 use controls::poll_keys;
 use eframe::egui;
 use file_explorer::render_builtin_explorer;
 use fullscreen::Fullscreen;
-use rfd::FileDialog;
 use settings::Settings;
-use std::fs;
 use std::time::Instant;
 
 #[derive(PartialEq, Clone, Copy)]
@@ -70,51 +68,16 @@ impl RustBoxApp {
         self.emu_accumulator = 0.0;
     }
 
-    fn open_rom_dialog(&mut self) {
-        let file = FileDialog::new()
-            .add_filter("All Supported ROMs", &["ch8", "gb"])
-            .add_filter("CHIP-8 ROMs", &["ch8"])
-            .add_filter("Game Boy ROMs", &["gb"])
-            .set_title("Load ROM into RustBox")
-            .pick_file();
-
-        if let Some(path) = file {
-            if let Ok(data) = fs::read(&path) {
-                let ext = path
-                    .extension()
-                    .and_then(|e| e.to_str())
-                    .unwrap_or("")
-                    .to_lowercase();
-
-                match ext.as_str() {
-                    "ch8" => self.switch_console(ConsoleType::Chip8),
-                    "gb" => self.switch_console(ConsoleType::GameBoy),
-                    _ => return,
-                }
-
-                self.console.load_rom(&data);
-                self.last_rom_data = Some(data);
-                self.rom_name = path
-                    .file_name()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .to_string();
-                self.paused = false;
-                self.emu_accumulator = 0.0;
-            }
-        }
-    }
-
-    fn load_builtin_rom(&mut self, rom: &BuiltinRom) {
-        match rom.ext {
+    fn apply_loaded_rom(&mut self, loaded: LoadedRom) {
+        match loaded.ext.as_str() {
             "ch8" => self.switch_console(ConsoleType::Chip8),
             "gb" => self.switch_console(ConsoleType::GameBoy),
             _ => return,
         }
 
-        self.console.load_rom(rom.data);
-        self.last_rom_data = Some(rom.data.to_vec());
-        self.rom_name = format!("{} (Built-in)", rom.title);
+        self.console.load_rom(&loaded.data);
+        self.last_rom_data = Some(loaded.data);
+        self.rom_name = loaded.display_name;
         self.paused = false;
         self.emu_accumulator = 0.0;
     }
@@ -149,11 +112,13 @@ impl eframe::App for RustBoxApp {
                     ui.separator();
 
                     if ui.button("📂 Load ROM").clicked() {
-                        self.open_rom_dialog();
+                        if let Some(rom) = open_external_rom() {
+                            self.apply_loaded_rom(rom);
+                        }
                     }
 
                     if let Some(rom) = render_builtin_explorer(ui) {
-                        self.load_builtin_rom(rom);
+                        self.apply_loaded_rom(load_builtin(rom));
                     }
 
                     let pause_label = if self.paused { "▶ Resume" } else { "⏸ Pause" };
