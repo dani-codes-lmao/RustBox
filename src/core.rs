@@ -16,4 +16,7 @@ pub trait Console {
     fn is_audio_active(&self) -> bool {
         false
     }
+
+    /// Appends interleaved stereo `f32` audio samples (`[L, R, L, R, ...]`) for the host sample rate
+    fn drain_audio_samples(&mut self, _sample_rate: u32, _out: &mut Vec<f32>) {}
 }
