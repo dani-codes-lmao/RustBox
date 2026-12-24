@@ -191,7 +191,7 @@ impl eframe::App for RustBoxApp {
         let texture = self.screen.texture(ctx, self.console.as_ref());
         render_viewport(ctx, &self.fullscreen, texture, resolution);
 
-        self.settings.render_overlays(ctx, self.runner.game_fps);
+        self.settings.render_overlays(ctx, self.rom_loaded, self.runner.game_fps);
         ScreenRenderer::schedule_repaint(ctx, actively_running, self.settings.resource_monitor.enabled);
     }
 }
