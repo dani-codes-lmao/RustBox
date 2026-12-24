@@ -20,7 +20,7 @@ jobs:
       - name: Install MinGW cross-compiler
         run: |
           sudo apt-get update
-          sudo apt-get install -y mingw-w64
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
 
       - name: Install Rust toolchain with Windows target
         uses: dtolnay/rust-toolchain@stable
