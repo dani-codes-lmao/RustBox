@@ -1,3 +1,4 @@
+mod audiocontrols;
 mod controls;
 mod file_explorer;
 mod fpscap;
@@ -46,8 +47,7 @@ impl RustBoxApp {
         console.set_palette(settings.chip8_palette.colors());
 
         let audio = AudioOut::new();
-        audio.set_volume(settings.volume);
-        audio.set_muted(settings.muted);
+        settings.audio.apply(&audio);
 
         Self {
             selected_console: ConsoleType::Chip8,
@@ -181,8 +181,7 @@ impl eframe::App for RustBoxApp {
                             self.apply_active_palette();
                         }
                         if changes.audio_changed {
-                            self.audio.set_volume(self.settings.volume);
-                            self.audio.set_muted(self.settings.muted);
+                            self.settings.audio.apply(&self.audio);
                         }
                     });
                 });
