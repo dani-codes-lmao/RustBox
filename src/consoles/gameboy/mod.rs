@@ -61,4 +61,8 @@ impl Console for GameBoy {
         self.cpu.regs.pc = 0x0100;
         self.rom_loaded = true;
     }
+
+    fn set_palette(&mut self, palette: [u32; 4]) {
+        self.gpu.set_palette(palette);
+    }
 }
