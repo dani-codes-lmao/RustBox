@@ -4,6 +4,7 @@ use std::path::Path;
 
 fn main() {
     println!("cargo:rerun-if-changed=src/consoles/gameboy/roms");
+    println!("cargo:rerun-if-changed=src/consoles/gameboycolor/roms");
     println!("cargo:rerun-if-changed=src/consoles/chip8/roms");
 
     let out_dir = env::var("OUT_DIR").unwrap();
@@ -15,6 +16,13 @@ fn main() {
         "gb",
         Path::new("src/consoles/gameboy/roms"),
         Path::new("src/consoles/gameboy/roms"),
+        &mut entries,
+    );
+
+    collect_console_roms(
+        "gbc",
+        Path::new("src/consoles/gameboycolor/roms"),
+        Path::new("src/consoles/gameboycolor/roms"),
         &mut entries,
     );
 
