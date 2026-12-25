@@ -33,15 +33,21 @@ pub fn render_controls_window(ctx: &egui::Context, show: &mut bool) {
         .resizable(false)
         .collapsible(false)
         .show(ctx, |ui| {
-            ui.label("Game Boy  →  PC Keyboard");
-            ui.monospace("D-Pad     →  W A S D");
-            ui.monospace("A / B     →  X / Z");
-            ui.monospace("Start/Sel →  R / F");
+            ui.label("Game Boy / Game Boy Color  ->  PC Keyboard");
+            ui.monospace("D-Pad       ->  W A S D");
+            ui.monospace("A / B       ->  X / Z");
+            ui.monospace("Start / Sel ->  R / F");
             ui.separator();
-            ui.label("CHIP-8 Keypad  →  PC Keyboard");
-            ui.monospace("1 2 3 C        →  1 2 3 4");
-            ui.monospace("4 5 6 D        →  Q W E R");
-            ui.monospace("7 8 9 E        →  A S D F");
-            ui.monospace("A 0 B F        →  Z X C V");
+            ui.label("CHIP-8 Keypad  ->  PC Keyboard");
+            ui.monospace("1 2 3 C     ->  1 2 3 4");
+            ui.monospace("4 5 6 D     ->  Q W E R");
+            ui.monospace("7 8 9 E     ->  A S D F");
+            ui.monospace("A 0 B F     ->  Z X C V");
+            ui.separator();
+            ui.label("Emulator Shortcuts");
+            ui.monospace("Pause/Play  ->  P");
+            ui.monospace("Step Frame  ->  . (Period)");
+            ui.monospace("4x Speed    ->  Hold ` or Shift");
+            ui.monospace("Fullscreen  ->  F11 / Alt+Enter");
         });
 }
