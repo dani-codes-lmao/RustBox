@@ -1,8 +1,8 @@
 use super::BuiltinRom;
-use flate2::read::DeflateDecoder;
 use rfd::FileDialog;
 use std::fs;
 use std::io::Read;
+use xz2::read::XzDecoder;
 
 pub struct LoadedRom {
     pub ext: String,
@@ -44,8 +44,8 @@ pub fn open_external_rom() -> Option<LoadedRom> {
 }
 
 pub fn load_builtin(rom: &BuiltinRom) -> LoadedRom {
-    let mut decoder = DeflateDecoder::new(rom.data);
-    let mut decompressed = Vec::new();
+    let mut decoder = XzDecoder::new(rom.data);
+    let mut decompressed = Vec::with_capacity(rom.raw_size);
     let data = if decoder.read_to_end(&mut decompressed).is_ok() {
         decompressed
     } else {
