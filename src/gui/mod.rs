@@ -7,6 +7,7 @@ mod fullscreen;
 mod layout;
 mod playback;
 mod resource_monitor;
+mod restart;
 mod screen_dirty;
 mod settings;
 
