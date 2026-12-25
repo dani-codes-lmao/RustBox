@@ -37,7 +37,6 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           cache-all-crates: true
-          save-if: ${{ always() }}
 
       # 1. MEASURE ROM COMPRESSION STATS FOR BUILD LOG
       - name: Measure ROM Compression
