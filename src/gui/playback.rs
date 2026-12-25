@@ -23,7 +23,7 @@ impl PlaybackControl {
         self.fast_forward = false;
     }
 
-    /// Polls playback hotkeys (`Space`/`P` pause, `.` step frame, `Tab` hold fast-forward).
+    /// Polls playback hotkeys (`P` pause, `.` step frame, `` ` `` or `Shift` hold fast-forward).
     /// Returns `true` if pause state just toggled so the caller can reset timing & clear audio.
     pub fn handle_hotkeys(&mut self, ctx: &egui::Context, rom_loaded: bool) -> bool {
         self.step_requested = false;
@@ -36,16 +36,21 @@ impl PlaybackControl {
         let mut toggled_pause = false;
 
         ctx.input(|i| {
-            if i.key_pressed(egui::Key::Space) || i.key_pressed(egui::Key::P) {
+            if i.key_pressed(egui::Key::P) {
                 self.paused = !self.paused;
                 toggled_pause = true;
             }
 
-            if self.paused && i.key_pressed(egui::Key::Period) {
+            if i.key_pressed(egui::Key::Period) {
+                if !self.paused {
+                    self.paused = true;
+                    toggled_pause = true;
+                }
                 self.step_requested = true;
             }
 
-            self.fast_forward = !self.paused && i.key_down(egui::Key::Tab);
+            let ff_held = i.key_down(egui::Key::Backtick) || i.modifiers.shift;
+            self.fast_forward = !self.paused && ff_held;
         });
 
         toggled_pause
@@ -67,7 +72,7 @@ impl PlaybackControl {
         let pause_label = if self.paused { "▶ Resume" } else { "⏸ Pause" };
         if ui
             .add_enabled(rom_loaded, egui::Button::new(pause_label))
-            .on_hover_text("Pause or resume emulation (Space / P)")
+            .on_hover_text("Pause or resume emulation (P)")
             .clicked()
         {
             self.paused = !self.paused;
@@ -75,10 +80,14 @@ impl PlaybackControl {
         }
 
         if ui
-            .add_enabled(rom_loaded && self.paused, egui::Button::new("⏭ Step"))
-            .on_hover_text("Advance one frame while paused (.)")
+            .add_enabled(rom_loaded, egui::Button::new("⏭ Step"))
+            .on_hover_text("Advance one frame (.) — auto-pauses if running")
             .clicked()
         {
+            if !self.paused {
+                self.paused = true;
+                toggled_pause = true;
+            }
             self.step_requested = true;
         }
 
@@ -86,7 +95,7 @@ impl PlaybackControl {
             .selected(self.fast_forward);
         let ff_resp = ui
             .add_enabled(rom_loaded && !self.paused, ff_button)
-            .on_hover_text("Hold Tab (or hold button) for 4x speed");
+            .on_hover_text("Hold ` (Backtick) or Shift (or hold button) for 4x speed");
         if ff_resp.is_pointer_button_down_on() {
             self.fast_forward = true;
         }
