@@ -1,9 +1,8 @@
-use flate2::write::DeflateEncoder;
-use flate2::Compression;
 use std::env;
 use std::fs;
 use std::io::Write;
 use std::path::Path;
+use xz2::write::XzEncoder;
 
 fn main() {
     println!("cargo:rerun-if-changed=src/consoles/gameboy/roms");
@@ -54,11 +53,11 @@ fn main() {
         let raw_bytes = fs::read(full_rel_path).unwrap();
         let raw_size = raw_bytes.len();
 
-        let mut encoder = DeflateEncoder::new(Vec::new(), Compression::best());
+        let mut encoder = XzEncoder::new(Vec::new(), 9);
         encoder.write_all(&raw_bytes).unwrap();
         let compressed = encoder.finish().unwrap();
 
-        let blob_name = format!("rom_{}.deflate", idx);
+        let blob_name = format!("rom_{}.xz", idx);
         let blob_path = comp_dir.join(&blob_name);
         fs::write(&blob_path, &compressed).unwrap();
 
