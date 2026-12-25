@@ -1,5 +1,5 @@
 use super::audiocontrols::AudioControls;
-use super::controls::render_controls_window;
+use super::controls::{render_controls_window, ControlConfig};
 use super::fpscap::{render_fps_hud, FpsCap};
 use super::resource_monitor::ResourceMonitor;
 use eframe::egui;
@@ -63,6 +63,7 @@ impl Chip8Palette {
 pub struct Settings {
     pub show_fps: bool,
     pub show_controls: bool,
+    pub controls: ControlConfig,
     pub resource_monitor: ResourceMonitor,
     pub audio: AudioControls,
     pub fps_cap: FpsCap,
@@ -80,6 +81,7 @@ impl Settings {
         Self {
             show_fps: false,
             show_controls: false,
+            controls: ControlConfig::load(),
             resource_monitor: ResourceMonitor::new(),
             audio: AudioControls::new(),
             fps_cap: FpsCap::Fps60,
@@ -98,7 +100,7 @@ impl Settings {
             ui.set_min_width(225.0);
             ui.checkbox(&mut self.show_fps, "Show Game FPS");
             self.resource_monitor.render_menu_controls(ui);
-            ui.checkbox(&mut self.show_controls, "Controls Guide");
+            ui.checkbox(&mut self.show_controls, "Controls & Keybindings");
             ui.separator();
 
             if self.audio.render_menu_items(ui) {
@@ -158,6 +160,6 @@ impl Settings {
     pub fn render_overlays(&mut self, ctx: &egui::Context, rom_loaded: bool, game_fps: f32) {
         render_fps_hud(ctx, self.show_fps, rom_loaded, game_fps);
         self.resource_monitor.render(ctx, self.show_fps);
-        render_controls_window(ctx, &mut self.show_controls);
+        render_controls_window(ctx, &mut self.show_controls, &mut self.controls);
     }
 }
