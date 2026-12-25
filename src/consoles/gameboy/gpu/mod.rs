@@ -41,8 +41,13 @@ impl Gpu {
             self.scanline = 0;
             self.window_line = 0;
             bus.write_byte(0xFF44, 0);
+            let stat = bus.read_byte(0xFF41) & 0xFC;
+            bus.write_byte(0xFF41, stat);
             return;
         }
+
+        let prev_stat = bus.read_byte(0xFF41);
+        let prev_mode = prev_stat & 0x03;
 
         self.dot_clock += cycles;
 
@@ -74,18 +79,14 @@ impl Gpu {
             self.scanline = (self.scanline + 1) % 154;
             bus.write_byte(0xFF44, self.scanline);
 
-            // LYC == LY coincidence & STAT interrupt
             let lyc = bus.read_byte(0xFF45);
-            let mut stat = bus.read_byte(0xFF41) & 0xF8;
+            let mut stat = bus.read_byte(0xFF41) & 0xFB;
             if self.scanline == lyc {
                 stat |= 0x04;
                 if (stat & 0x40) != 0 {
                     let if_reg = bus.read_byte(0xFF0F);
                     bus.write_byte(0xFF0F, if_reg | 0x02);
                 }
-            }
-            if self.scanline >= 144 {
-                stat |= 0x01;
             }
             bus.write_byte(0xFF41, stat);
 
@@ -95,5 +96,32 @@ impl Gpu {
                 bus.write_byte(0xFF0F, if_reg | 0x01);
             }
         }
+
+        // Update STAT PPU mode bits (0 = HBlank, 1 = VBlank, 2 = OAM Scan, 3 = Drawing)
+        let new_mode = if self.scanline >= 144 {
+            1
+        } else if self.dot_clock < 80 {
+            2
+        } else if self.dot_clock < 252 {
+            3
+        } else {
+            0
+        };
+
+        let mut stat = (bus.read_byte(0xFF41) & 0xFC) | new_mode;
+        if new_mode != prev_mode {
+            let irq_enabled = match new_mode {
+                0 => (stat & 0x08) != 0,
+                1 => (stat & 0x10) != 0,
+                2 => (stat & 0x20) != 0,
+                _ => false,
+            };
+            if irq_enabled {
+                let if_reg = bus.read_byte(0xFF0F);
+                bus.write_byte(0xFF0F, if_reg | 0x02);
+            }
+        }
+        stat |= 0x80; // Bit 7 of STAT always reads as 1 on DMG
+        bus.write_byte(0xFF41, stat);
     }
 }
