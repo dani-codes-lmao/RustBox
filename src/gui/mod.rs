@@ -5,6 +5,7 @@ mod file_explorer;
 mod fpscap;
 mod fullscreen;
 mod layout;
+mod playback;
 mod resource_monitor;
 mod screen_dirty;
 mod settings;
@@ -18,6 +19,7 @@ use emulation::EmulationRunner;
 use file_explorer::RomExplorer;
 use fullscreen::Fullscreen;
 use layout::{render_status_bar, render_top_bar, render_viewport};
+use playback::PlaybackControl;
 use screen_dirty::ScreenRenderer;
 use settings::Settings;
 use std::time::Instant;
@@ -37,7 +39,7 @@ pub struct RustBoxApp {
     screen: ScreenRenderer,
     rom_explorer: RomExplorer,
     rom_loaded: bool,
-    paused: bool,
+    playback: PlaybackControl,
     fullscreen: Fullscreen,
     rom_name: String,
     last_rom_data: Option<Vec<u8>>,
@@ -62,7 +64,7 @@ impl RustBoxApp {
             screen: ScreenRenderer::new(),
             rom_explorer: RomExplorer::new(),
             rom_loaded: false,
-            paused: false,
+            playback: PlaybackControl::new(),
             fullscreen: Fullscreen::new(),
             rom_name: "No ROM Loaded".to_string(),
             last_rom_data: None,
@@ -91,6 +93,7 @@ impl RustBoxApp {
         self.apply_active_palette();
         self.screen.reset();
         self.rom_loaded = false;
+        self.playback.reset();
         self.rom_name = "No ROM Loaded".to_string();
         self.last_rom_data = None;
         self.runner.reset_timing();
@@ -108,7 +111,7 @@ impl RustBoxApp {
         self.last_rom_data = Some(loaded.data);
         self.rom_name = loaded.display_name;
         self.rom_loaded = true;
-        self.paused = false;
+        self.playback.reset();
         self.screen.mark_dirty();
         self.runner.reset_timing();
     }
@@ -127,11 +130,21 @@ impl RustBoxApp {
             self.screen.mark_dirty();
         }
     }
+
+    fn on_pause_toggled(&mut self) {
+        self.runner.reset_timing();
+        if self.playback.paused {
+            self.audio.clear();
+        }
+    }
 }
 
 impl eframe::App for RustBoxApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.fullscreen.handle_hotkeys(ctx);
+        if self.playback.handle_hotkeys(ctx, self.rom_loaded) {
+            self.on_pause_toggled();
+        }
 
         let now = Instant::now();
         let dt = now.duration_since(self.last_frame_time).as_secs_f64();
@@ -140,7 +153,8 @@ impl eframe::App for RustBoxApp {
         if !self.fullscreen.active {
             let actions = render_top_bar(
                 ctx,
-                self.paused,
+                self.rom_loaded,
+                &mut self.playback,
                 self.selected_console,
                 &mut self.rom_explorer,
                 &mut self.fullscreen,
@@ -151,11 +165,7 @@ impl eframe::App for RustBoxApp {
                 self.apply_loaded_rom(rom);
             }
             if actions.toggle_pause {
-                self.paused = !self.paused;
-                self.runner.reset_timing();
-                if self.paused {
-                    self.audio.clear();
-                }
+                self.on_pause_toggled();
             }
             if actions.reset {
                 self.reset_console();
@@ -175,15 +185,20 @@ impl eframe::App for RustBoxApp {
                 self.console.name(),
                 &self.rom_name,
                 self.console.resolution(),
+                self.rom_loaded,
+                &self.playback,
             );
         }
 
-        let actively_running = self.rom_loaded && !self.paused;
+        let actively_running = self.rom_loaded && !self.playback.paused;
+        let step_single_frame = self.rom_loaded && self.playback.paused && self.playback.step_requested;
 
         if self.runner.step(
             ctx,
             dt,
             actively_running,
+            step_single_frame,
+            self.playback.speed_multiplier(),
             self.settings.fps_cap,
             self.console.as_mut(),
             &self.audio,
