@@ -33,28 +33,41 @@ impl EmulationRunner {
         ctx: &egui::Context,
         dt: f64,
         actively_running: bool,
+        step_single_frame: bool,
+        speed_multiplier: u32,
         fps_cap: FpsCap,
         console: &mut dyn Console,
         audio: &AudioOut,
     ) -> bool {
         let mut did_tick = false;
+        let mult = speed_multiplier.max(1);
 
-        if actively_running {
+        if step_single_frame {
+            let keys = poll_keys(ctx);
+            console.set_keys(&keys);
+            console.tick_frame();
+            self.ticks_this_second += 1;
+            did_tick = true;
+            audio.set_beep(false);
+        } else if actively_running {
             let keys = poll_keys(ctx);
             console.set_keys(&keys);
 
             match fps_cap.emu_step_duration() {
                 Some(emu_step) => {
-                    self.accumulator += dt.min(0.25);
-                    while self.accumulator >= emu_step {
+                    self.accumulator += dt.min(0.25) * (mult as f64);
+                    let max_catchup_ticks = 8 * mult;
+                    let mut ticks = 0;
+                    while self.accumulator >= emu_step && ticks < max_catchup_ticks {
                         console.tick_frame();
                         self.accumulator -= emu_step;
                         self.ticks_this_second += 1;
+                        ticks += 1;
                         did_tick = true;
                     }
                 }
                 None => {
-                    for _ in 0..8 {
+                    for _ in 0..(8 * mult) {
                         console.tick_frame();
                         self.ticks_this_second += 1;
                     }
