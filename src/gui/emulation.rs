@@ -1,5 +1,6 @@
-use super::controls::poll_keys;
+use super::controls::{poll_keys, ControlConfig};
 use super::fpscap::FpsCap;
+use super::ConsoleType;
 use crate::audio::AudioOut;
 use crate::core::Console;
 use eframe::egui;
@@ -36,6 +37,8 @@ impl EmulationRunner {
         step_single_frame: bool,
         speed_multiplier: u32,
         fps_cap: FpsCap,
+        selected_console: ConsoleType,
+        controls: &ControlConfig,
         console: &mut dyn Console,
         audio: &AudioOut,
     ) -> bool {
@@ -43,14 +46,14 @@ impl EmulationRunner {
         let mult = speed_multiplier.max(1);
 
         if step_single_frame {
-            let keys = poll_keys(ctx);
+            let keys = poll_keys(ctx, selected_console, controls);
             console.set_keys(&keys);
             console.tick_frame();
             self.ticks_this_second += 1;
             did_tick = true;
             audio.set_beep(false);
         } else if actively_running {
-            let keys = poll_keys(ctx);
+            let keys = poll_keys(ctx, selected_console, controls);
             console.set_keys(&keys);
 
             match fps_cap.emu_step_duration() {
