@@ -6,13 +6,39 @@ on:
 
 permissions:
   contents: write
-  actions: read
+  actions: write
 
 jobs:
   build-windows:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
+      # 0. FAST GUARD (runs before checkout so stale runs cancel in ~4 seconds!)
+      - name: Cancel If 4th or Below in Newest Runs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          RANK=$(gh api "repos/${{ github.repository }}/actions/workflows/build.yml/runs?per_page=10" \
+            --jq '[.workflow_runs | sort_by(.run_number) | reverse | .[].id] | index(${{ github.run_id }})')
+
+          if [ -z "$RANK" ] || [ "$RANK" = "null" ]; then
+            echo "Run ${{ github.run_id }} is older than top 10 newest runs — cancelling..."
+            gh run cancel "${{ github.run_id }}"
+            sleep 15
+            exit 1
+          fi
+
+          POSITION=$((RANK + 1))
+          echo "Current run position in newest actions: #${POSITION}"
+
+          if [ "$POSITION" -ge 4 ]; then
+            echo "Run is #${POSITION} (4th or below) — cancelling stale run..."
+            gh run cancel "${{ github.run_id }}"
+            sleep 15
+            exit 1
+          fi
+
       - name: Checkout repository
         uses: actions/checkout@v5
         with:
@@ -20,8 +46,8 @@ jobs:
 
       - name: Install MinGW cross-compiler & zip
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 zip
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends gcc-mingw-w64-x86-64 zip
 
       - name: Install Rust toolchain with Windows target
         uses: dtolnay/rust-toolchain@stable
@@ -30,49 +56,17 @@ jobs:
 
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
+        with:
+          cache-all-crates: true
 
-      # 1. PRE-TEST: Fast syntax & type check
-      - name: Pre-Test (Syntax & Type Check)
-        run: cargo check --target x86_64-pc-windows-gnu
-
-      # 2. COMPRESS ROMS: Measure & verify lossless Deflate compression for .gb, .gbc, & .ch8
-      - name: Compress GB / GBC / CH8 ROMs
-        run: |
-          python3 - << 'EOF'
-          import os, zlib
-
-          raw_total = 0
-          comp_total = 0
-          counts = {"gb": 0, "gbc": 0, "ch8": 0}
-
-          for root, _, files in os.walk("src/consoles"):
-              if "/roms" not in root.replace("\\", "/"):
-                  continue
-              for f in files:
-                  ext = os.path.splitext(f)[1].lstrip(".").lower()
-                  if ext in counts:
-                      path = os.path.join(root, f)
-                      data = open(path, "rb").read()
-                      comp = zlib.compress(data, level=9)
-                      raw_total += len(data)
-                      comp_total += len(comp)
-                      counts[ext] += 1
-
-          total_files = sum(counts.values())
-          raw_mb = raw_total / (1024 * 1024)
-          comp_mb = comp_total / (1024 * 1024)
-          saved_mb = raw_mb - comp_mb
-          print(f"Compressed {total_files} ROMs ({counts['gb']} GB, {counts['gbc']} GBC, {counts['ch8']} CH8)")
-          print(f"Size: {raw_mb:.2f} MB -> {comp_mb:.2f} MB (Saved {saved_mb:.2f} MB)")
-          EOF
-
-      # 3. BUILD: Statically linked Windows EXE (no DLLs needed)
+      # 1. BUILD: Single release pass (skips redundant debug cargo-check pass)
       - name: Build Windows EXE
         env:
           RUSTFLAGS: "-C target-feature=+crt-static -C link-args=-static"
+          CARGO_INCREMENTAL: "0"
         run: cargo build --release --target x86_64-pc-windows-gnu
 
-      # 4. EXTRACT PRIVATE DEBUG SYMBOLS & PACKAGE SINGLE ZIP
+      # 2. EXTRACT PRIVATE DEBUG SYMBOLS & PACKAGE SINGLE ZIP
       - name: Package Release ZIP
         run: |
           mkdir -p dist/symbols dist/release
@@ -89,14 +83,14 @@ jobs:
           cp dist/symbols/rustbox.exe dist/release/
           (cd dist/release && zip -r ../../rustbox-windows.zip .)
 
-      # 5. AFTER-TEST: Verify ZIP and debug symbols
+      # 3. AFTER-TEST: Verify ZIP and debug symbols
       - name: After-Test (Verify Archive & Symbols)
         run: |
           test -s rustbox-windows.zip
           test -s dist/symbols/rustbox.dbg
           ls -lh rustbox-windows.zip dist/symbols/rustbox.dbg
 
-      # 6A. PRIVATE ARTIFACT: Debug symbols only for you
+      # 4A. PRIVATE ARTIFACT: Debug symbols only for you
       - name: Upload Private Debug Symbols (.dbg)
         uses: actions/upload-artifact@v6
         with:
@@ -104,7 +98,7 @@ jobs:
           path: dist/symbols/rustbox.dbg
           if-no-files-found: error
 
-      # 6B. ARTIFACT: Portable EXE
+      # 4B. ARTIFACT: Portable EXE
       - name: Upload Test EXE (Actions Artifact)
         uses: actions/upload-artifact@v6
         with:
@@ -112,7 +106,7 @@ jobs:
           path: dist/release/rustbox.exe
           if-no-files-found: error
 
-      # 7. SAVE NEWEST SUCCESSFUL BUILD LOG
+      # 5. SAVE NEWEST SUCCESSFUL BUILD LOG
       - name: Save Build Log
         if: success() && (contains(github.event.head_commit.message, '[beta]') || contains(github.event.head_commit.message, '[betaL]') || contains(github.event.head_commit.message, '[bugfix]') || contains(github.event.head_commit.message, '[bugfixL]') || contains(github.event.head_commit.message, '[release]'))
         env:
@@ -131,7 +125,7 @@ jobs:
           test -s build.log
           ls -lh build.log
 
-      # 8. CALCULATE NEXT RELEASE TAG & CHANGELOG ([beta], [betaL], [bugfix], [bugfixL], or [release])
+      # 6. CALCULATE NEXT RELEASE TAG & CHANGELOG ([beta], [betaL], [bugfix], [bugfixL], or [release])
       - name: Calculate Next Release Tag & Changelog
         id: version
         if: contains(github.event.head_commit.message, '[beta]') || contains(github.event.head_commit.message, '[betaL]') || contains(github.event.head_commit.message, '[bugfix]') || contains(github.event.head_commit.message, '[bugfixL]') || contains(github.event.head_commit.message, '[release]')
@@ -194,7 +188,7 @@ jobs:
             echo "**Download \`rustbox-windows.zip\` below, extract \`rustbox.exe\`, and run.** (Newest \`build.log\` is also attached.)"
           } > release_notes.md
 
-      # 9. PUBLISH GITHUB RELEASE (attaches ONLY newest rustbox-windows.zip + build.log)
+      # 7. PUBLISH GITHUB RELEASE (attaches ONLY newest rustbox-windows.zip + build.log)
       - name: Publish GitHub Release
         if: steps.version.outputs.tag != ''
         uses: softprops/action-gh-release@v2
