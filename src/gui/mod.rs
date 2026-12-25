@@ -141,9 +141,11 @@ impl RustBoxApp {
 
 impl eframe::App for RustBoxApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.fullscreen.handle_hotkeys(ctx);
-        if self.playback.handle_hotkeys(ctx, self.rom_loaded) {
-            self.on_pause_toggled();
+        if !self.settings.controls.is_capturing() {
+            self.fullscreen.handle_hotkeys(ctx);
+            if self.playback.handle_hotkeys(ctx, self.rom_loaded) {
+                self.on_pause_toggled();
+            }
         }
 
         let now = Instant::now();
@@ -191,7 +193,8 @@ impl eframe::App for RustBoxApp {
         }
 
         let actively_running = self.rom_loaded && !self.playback.paused;
-        let step_single_frame = self.rom_loaded && self.playback.paused && self.playback.step_requested;
+        let step_single_frame =
+            self.rom_loaded && self.playback.paused && self.playback.step_requested;
 
         if self.runner.step(
             ctx,
@@ -200,6 +203,8 @@ impl eframe::App for RustBoxApp {
             step_single_frame,
             self.playback.speed_multiplier(),
             self.settings.fps_cap,
+            self.selected_console,
+            &self.settings.controls,
             self.console.as_mut(),
             &self.audio,
         ) {
