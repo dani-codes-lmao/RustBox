@@ -6,35 +6,26 @@ mod core;
 mod gui;
 
 use eframe::egui;
-use eframe::egui_wgpu::{wgpu, WgpuConfiguration, WgpuSetup, WgpuSetupCreateNew};
+use eframe::egui_wgpu::{wgpu, WgpuConfiguration};
 use gui::RustBoxApp;
 use std::sync::Arc;
 
 fn build_wgpu_config() -> WgpuConfiguration {
     WgpuConfiguration {
-        present_mode: wgpu::PresentMode::AutoVsync,
-        desired_maximum_frame_latency: Some(1),
-        wgpu_setup: WgpuSetup::CreateNew(WgpuSetupCreateNew {
-            instance_descriptor: wgpu::InstanceDescriptor {
-                backends: wgpu::Backends::VULKAN | wgpu::Backends::PRIMARY,
-                flags: wgpu::InstanceFlags::empty(),
-                ..Default::default()
-            },
-            power_preference: wgpu::PowerPreference::LowPower,
-            device_descriptor: Arc::new(|adapter| {
-                let base_limits = if adapter.get_info().backend == wgpu::Backend::Gl {
-                    wgpu::Limits::downlevel_webgl2_defaults()
-                } else {
-                    wgpu::Limits::downlevel_defaults()
-                };
-                wgpu::DeviceDescriptor {
-                    label: Some("rustbox_vulkan_device"),
-                    required_features: wgpu::Features::empty(),
-                    required_limits: base_limits,
-                    memory_hints: wgpu::MemoryHints::MemoryUsage,
-                }
-            }),
-            ..Default::default()
+        supported_backends: wgpu::Backends::VULKAN | wgpu::Backends::PRIMARY,
+        power_preference: wgpu::PowerPreference::LowPower,
+        device_descriptor: Arc::new(|adapter| {
+            let base_limits = if adapter.get_info().backend == wgpu::Backend::Gl {
+                wgpu::Limits::downlevel_webgl2_defaults()
+            } else {
+                wgpu::Limits::downlevel_defaults()
+            };
+            wgpu::DeviceDescriptor {
+                label: Some("rustbox_vulkan_device"),
+                required_features: wgpu::Features::empty(),
+                required_limits: base_limits,
+                memory_hints: wgpu::MemoryHints::MemoryUsage,
+            }
         }),
         ..Default::default()
     }
