@@ -15,9 +15,9 @@ xz2 = "0.1"
 xz2 = "0.1"
 
 [profile.release]
-opt-level = "z"
+opt-level = "s"
 debug = 1
 strip = false
-lto = "thin"
-codegen-units = 4
+lto = false
+codegen-units = 8
 panic = "abort"
