@@ -1,6 +1,7 @@
 use super::file_explorer::RomExplorer;
 use super::fullscreen::Fullscreen;
 use super::playback::PlaybackControl;
+use super::restart::render_restart_button;
 use super::settings::{Settings, SettingsChanges};
 use super::ConsoleType;
 use crate::consoles::roms::load::{load_builtin, open_external_rom, LoadedRom};
@@ -54,6 +55,8 @@ pub fn render_top_bar(
             if ui.button("🔄 Reset").clicked() {
                 actions.reset = true;
             }
+
+            render_restart_button(ctx, ui);
 
             fullscreen.render_button(ctx, ui);
 
