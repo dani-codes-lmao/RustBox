@@ -1,5 +1,6 @@
 use super::file_explorer::RomExplorer;
 use super::fullscreen::Fullscreen;
+use super::playback::PlaybackControl;
 use super::settings::{Settings, SettingsChanges};
 use super::ConsoleType;
 use crate::consoles::roms::load::{load_builtin, open_external_rom, LoadedRom};
@@ -15,7 +16,8 @@ pub struct TopBarActions {
 
 pub fn render_top_bar(
     ctx: &egui::Context,
-    paused: bool,
+    rom_loaded: bool,
+    playback: &mut PlaybackControl,
     selected_console: ConsoleType,
     rom_explorer: &mut RomExplorer,
     fullscreen: &mut Fullscreen,
@@ -45,8 +47,7 @@ pub fn render_top_bar(
                 actions.loaded_rom = Some(load_builtin(rom));
             }
 
-            let pause_label = if paused { "▶ Resume" } else { "⏸ Pause" };
-            if ui.button(pause_label).clicked() {
+            if playback.render_controls(ui, rom_loaded) {
                 actions.toggle_pause = true;
             }
 
@@ -97,12 +98,16 @@ pub fn render_status_bar(
     core_name: &str,
     rom_name: &str,
     resolution: (usize, usize),
+    rom_loaded: bool,
+    playback: &PlaybackControl,
 ) {
     egui::TopBottomPanel::bottom("status_bar").show(ctx, |ui| {
         ui.horizontal(|ui| {
             ui.label(format!("Core: {}", core_name));
             ui.separator();
             ui.label(format!("ROM: {}", rom_name));
+            playback.render_status_badge(ui, rom_loaded);
+
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let (w, h) = resolution;
                 ui.label(format!("{}x{}", w, h));
