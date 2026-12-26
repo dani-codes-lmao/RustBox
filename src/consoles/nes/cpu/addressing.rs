@@ -3,8 +3,6 @@ use crate::consoles::nes::bus::NesBus;
 
 #[derive(Clone, Copy)]
 pub enum AddrMode {
-    Imp,
-    Acc,
     Imm,
     Zp,
     ZpX,
@@ -21,7 +19,6 @@ pub enum AddrMode {
 impl Cpu6502 {
     pub fn fetch_operand_addr(&mut self, bus: &mut NesBus, mode: AddrMode) -> (u16, bool) {
         match mode {
-            AddrMode::Imp | AddrMode::Acc => (0, false),
             AddrMode::Imm => {
                 let addr = self.pc;
                 self.pc = self.pc.wrapping_add(1);
