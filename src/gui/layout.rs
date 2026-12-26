@@ -39,6 +39,7 @@ pub fn render_top_bar(
         settings_changes: SettingsChanges {
             palette_changed: false,
             audio_changed: false,
+            replay_loading_slowmo: false,
         },
     };
 
@@ -169,3 +170,5 @@ pub fn render_viewport(
 
     canvas_size
 }
+
+
