@@ -37,7 +37,6 @@ impl Console for GameBoy {
             return;
         }
 
-        // 70,224 T-cycles per 59.7Hz frame
         let mut cycles_this_frame = 0;
         while cycles_this_frame < 70224 {
             let cycles = self.cpu.step(&mut self.bus);
@@ -76,5 +75,28 @@ impl Console for GameBoy {
     fn drain_audio_samples(&mut self, sample_rate: u32, out: &mut Vec<f32>) {
         self.bus.apu.set_sample_rate(sample_rate);
         self.bus.apu.drain_samples(out);
+    }
+
+    fn has_battery_save(&self) -> bool {
+        self.rom_loaded && self.bus.has_battery()
+    }
+
+    fn is_save_dirty(&self) -> bool {
+        self.bus.eram_dirty
+    }
+
+    fn clear_save_dirty(&mut self) {
+        self.bus.eram_dirty = false;
+    }
+
+    fn export_save_data(&self) -> Option<Vec<u8>> {
+        if !self.rom_loaded {
+            return None;
+        }
+        self.bus.export_eram()
+    }
+
+    fn import_save_data(&mut self, data: &[u8]) {
+        self.bus.import_eram(data);
     }
 }
