@@ -8,18 +8,21 @@ mod layout;
 mod playback;
 mod resource_monitor;
 mod restart;
+mod save_states;
 mod screen_dirty;
 mod settings;
 pub mod vsync;
 
 use crate::audio::AudioOut;
 use crate::consoles::roms::load::LoadedRom;
+use crate::save_files::{ensure_saves_dir, state_slot_exists};
 use eframe::egui;
 use emulation::EmulationRunner;
 use file_explorer::RomExplorer;
 use fullscreen::Fullscreen;
 use layout::{render_status_bar, render_top_bar, render_viewport};
 use playback::PlaybackControl;
+use save_states::SaveStateControl;
 use screen_dirty::ScreenRenderer;
 use settings::Settings;
 use std::sync::Arc;
@@ -39,6 +42,7 @@ pub struct RustBoxApp {
     rom_explorer: RomExplorer,
     rom_loaded: bool,
     playback: PlaybackControl,
+    save_states: SaveStateControl,
     fullscreen: Fullscreen,
     rom_name: String,
     last_rom_data: Option<Vec<u8>>,
@@ -47,6 +51,7 @@ pub struct RustBoxApp {
 
 impl RustBoxApp {
     pub fn new(ctx: &egui::Context) -> Self {
+        ensure_saves_dir();
         let settings = Settings::new();
         let initial_palette = settings.chip8_palette.colors();
         let audio = Arc::new(AudioOut::new());
@@ -61,6 +66,7 @@ impl RustBoxApp {
             rom_explorer: RomExplorer::new(),
             rom_loaded: false,
             playback: PlaybackControl::new(),
+            save_states: SaveStateControl::new(),
             fullscreen: Fullscreen::new(),
             rom_name: "No ROM Loaded".to_string(),
             last_rom_data: None,
@@ -140,6 +146,23 @@ impl RustBoxApp {
             self.audio.clear();
         }
     }
+
+    fn handle_save_state_requests(&mut self) {
+        if !self.rom_loaded {
+            return;
+        }
+        let slot = self.save_states.active_slot;
+        if self.save_states.save_requested {
+            self.runner.save_state(slot);
+            self.save_states.notify_saved(slot);
+        }
+        if self.save_states.load_requested && state_slot_exists(&self.rom_name, slot) {
+            self.audio.clear();
+            self.runner.load_state(slot);
+            self.screen.mark_dirty();
+            self.save_states.notify_loaded(slot);
+        }
+    }
 }
 
 impl eframe::App for RustBoxApp {
@@ -149,13 +172,16 @@ impl eframe::App for RustBoxApp {
             if self.playback.handle_hotkeys(ctx, self.rom_loaded) {
                 self.on_pause_toggled();
             }
+            self.save_states.handle_hotkeys(ctx, self.rom_loaded);
         }
 
         if !self.fullscreen.active {
             let actions = render_top_bar(
                 ctx,
                 self.rom_loaded,
+                &self.rom_name,
                 &mut self.playback,
+                &mut self.save_states,
                 self.selected_console,
                 &mut self.rom_explorer,
                 &mut self.fullscreen,
@@ -181,6 +207,8 @@ impl eframe::App for RustBoxApp {
                 self.settings.audio.apply(&self.audio);
             }
         }
+
+        self.handle_save_state_requests();
 
         let actively_running = self.rom_loaded && !self.playback.paused;
         let step_single_frame =
@@ -210,6 +238,7 @@ impl eframe::App for RustBoxApp {
                 resolution,
                 self.rom_loaded,
                 &self.playback,
+                &mut self.save_states,
             );
         }
 
