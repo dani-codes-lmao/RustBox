@@ -40,7 +40,7 @@ pub struct SharedState {
     pub running: AtomicBool,
     pub speed_multiplier: AtomicU32,
     pub target_step_ns: AtomicU64,
-    pub game_fps_bits: AtomicU64,
+    pub game_fps_bits: AtomicU32,
     pub generation: AtomicU64,
     pub frame: Mutex<FrameSnapshot>,
 }
@@ -52,7 +52,7 @@ impl SharedState {
             running: AtomicBool::new(false),
             speed_multiplier: AtomicU32::new(1),
             target_step_ns: AtomicU64::new(16_666_667),
-            game_fps_bits: AtomicU64::new(0.0_f64.to_bits()),
+            game_fps_bits: AtomicU32::new(0.0_f32.to_bits()),
             generation: AtomicU64::new(1),
             frame: Mutex::new(initial),
         }
@@ -70,11 +70,11 @@ impl SharedState {
         self.target_step_ns.load(Ordering::Relaxed)
     }
 
-    pub fn set_game_fps(&self, fps: f64) {
+    pub fn set_game_fps(&self, fps: f32) {
         self.game_fps_bits.store(fps.to_bits(), Ordering::Relaxed);
     }
 
-    pub fn get_game_fps(&self) -> f64 {
-        f64::from_bits(self.game_fps_bits.load(Ordering::Relaxed))
+    pub fn get_game_fps(&self) -> f32 {
+        f32::from_bits(self.game_fps_bits.load(Ordering::Relaxed))
     }
 }
