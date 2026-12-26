@@ -8,6 +8,7 @@ pub struct StoredSettings {
     pub graphics_api: String,
     pub vsync: bool,
     pub integer_scaling: bool,
+    pub scale_factor: String,
     pub screen_filter: String,
     pub show_fps: bool,
     pub monitor_enabled: bool,
@@ -27,6 +28,7 @@ impl Default for StoredSettings {
             graphics_api: "auto".to_string(),
             vsync: true,
             integer_scaling: false,
+            scale_factor: "auto".to_string(),
             screen_filter: "none".to_string(),
             show_fps: false,
             monitor_enabled: false,
@@ -102,6 +104,9 @@ impl StoredSettings {
         if let Some(v) = extract_bool(&raw, "integer_scaling") {
             out.integer_scaling = v;
         }
+        if let Some(v) = extract_str(&raw, "scale_factor") {
+            out.scale_factor = v;
+        }
         if let Some(v) = extract_str(&raw, "screen_filter") {
             out.screen_filter = v;
         }
@@ -160,6 +165,10 @@ impl StoredSettings {
         json.push_str(&format!(
             "  \"integer_scaling\": {},\n",
             self.integer_scaling
+        ));
+        json.push_str(&format!(
+            "  \"scale_factor\": \"{}\",\n",
+            escape_json(&self.scale_factor)
         ));
         json.push_str(&format!(
             "  \"screen_filter\": \"{}\",\n",
