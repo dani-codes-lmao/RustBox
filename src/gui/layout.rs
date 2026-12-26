@@ -2,6 +2,7 @@ use super::file_explorer::RomExplorer;
 use super::fullscreen::Fullscreen;
 use super::playback::PlaybackControl;
 use super::restart::render_restart_button;
+use super::save_states::SaveStateControl;
 use super::settings::{Settings, SettingsChanges};
 use super::ConsoleType;
 use crate::consoles::roms::load::{load_builtin, open_external_rom, LoadedRom};
@@ -15,10 +16,13 @@ pub struct TopBarActions {
     pub settings_changes: SettingsChanges,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn render_top_bar(
     ctx: &egui::Context,
     rom_loaded: bool,
+    rom_name: &str,
     playback: &mut PlaybackControl,
+    save_states: &mut SaveStateControl,
     selected_console: ConsoleType,
     rom_explorer: &mut RomExplorer,
     fullscreen: &mut Fullscreen,
@@ -51,6 +55,8 @@ pub fn render_top_bar(
             if playback.render_controls(ui, rom_loaded) {
                 actions.toggle_pause = true;
             }
+
+            save_states.render_controls(ui, rom_loaded, rom_name);
 
             if ui.button("🔄 Reset").clicked() {
                 actions.reset = true;
@@ -103,6 +109,7 @@ pub fn render_status_bar(
     resolution: (usize, usize),
     rom_loaded: bool,
     playback: &PlaybackControl,
+    save_states: &mut SaveStateControl,
 ) {
     egui::TopBottomPanel::bottom("status_bar").show(ctx, |ui| {
         ui.horizontal(|ui| {
@@ -110,6 +117,7 @@ pub fn render_status_bar(
             ui.separator();
             ui.label(format!("ROM: {}", rom_name));
             playback.render_status_badge(ui, rom_loaded);
+            save_states.render_status_badge(ui);
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let (w, h) = resolution;
