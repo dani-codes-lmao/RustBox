@@ -23,12 +23,11 @@ impl PlaybackControl {
         self.fast_forward = false;
     }
 
-    /// Polls playback hotkeys (`P` pause, `.` step frame, `` ` `` or `Shift` hold fast-forward).
-    /// Returns `true` if pause state just toggled so the caller can reset timing & clear audio.
     pub fn handle_hotkeys(&mut self, ctx: &egui::Context, rom_loaded: bool) -> bool {
         self.step_requested = false;
 
-        if !rom_loaded || ctx.wants_keyboard_input() {
+        let is_focused = ctx.input(|i| i.focused);
+        if !rom_loaded || !is_focused || ctx.wants_keyboard_input() {
             self.fast_forward = false;
             return false;
         }
@@ -49,7 +48,8 @@ impl PlaybackControl {
                 self.step_requested = true;
             }
 
-            let ff_held = i.key_down(egui::Key::Backtick) || i.modifiers.shift;
+            let no_system_chord = !i.modifiers.command && !i.modifiers.ctrl && !i.modifiers.alt;
+            let ff_held = no_system_chord && (i.key_down(egui::Key::Backtick) || i.modifiers.shift);
             self.fast_forward = !self.paused && ff_held;
         });
 
@@ -64,8 +64,6 @@ impl PlaybackControl {
         }
     }
 
-    /// Renders Pause/Resume, Step Frame, and Fast-Forward buttons in the top bar.
-    /// Returns `true` if pause was toggled via button click.
     pub fn render_controls(&mut self, ui: &mut egui::Ui, rom_loaded: bool) -> bool {
         let mut toggled_pause = false;
 
@@ -103,7 +101,6 @@ impl PlaybackControl {
         toggled_pause
     }
 
-    /// Renders a compact playback status badge in the bottom status bar.
     pub fn render_status_badge(&self, ui: &mut egui::Ui, rom_loaded: bool) {
         if !rom_loaded {
             return;
