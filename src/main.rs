@@ -3,16 +3,18 @@
 mod audio;
 mod consoles;
 mod core;
+mod graphics_api;
 mod gui;
 
 use eframe::egui;
 use eframe::egui_wgpu::{wgpu, SurfaceErrorAction, WgpuConfiguration};
+use graphics_api::GraphicsApi;
 use gui::RustBoxApp;
 use std::sync::Arc;
 
-fn build_wgpu_config() -> WgpuConfiguration {
+fn build_wgpu_config(api: GraphicsApi) -> WgpuConfiguration {
     WgpuConfiguration {
-        supported_backends: wgpu::Backends::VULKAN | wgpu::Backends::PRIMARY,
+        supported_backends: api.wgpu_backends(),
         power_preference: wgpu::PowerPreference::LowPower,
         device_descriptor: Arc::new(|adapter| {
             let base_limits = if adapter.get_info().backend == wgpu::Backend::Gl {
@@ -41,12 +43,8 @@ fn build_wgpu_config() -> WgpuConfiguration {
     }
 }
 
-fn main() {
-    std::panic::set_hook(Box::new(|info| {
-        let _ = std::fs::write("rustbox_error.txt", format!("Crash:\n{}", info));
-    }));
-
-    let options = eframe::NativeOptions {
+fn create_native_options(api: GraphicsApi) -> eframe::NativeOptions {
+    eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([900.0, 650.0])
             .with_title("RustBox Multi-Console Emulator"),
@@ -54,18 +52,45 @@ fn main() {
         depth_buffer: 0,
         stencil_buffer: 0,
         multisampling: 0,
-        wgpu_options: build_wgpu_config(),
+        wgpu_options: build_wgpu_config(api),
         ..Default::default()
-    };
+    }
+}
 
-    if let Err(e) = eframe::run_native(
+fn main() {
+    std::panic::set_hook(Box::new(|info| {
+        let _ = std::fs::write("rustbox_error.txt", format!("Crash:\n{}", info));
+    }));
+
+    let selected_api = GraphicsApi::load();
+
+    let run_result = eframe::run_native(
         "RustBox",
-        options,
+        create_native_options(selected_api),
         Box::new(|cc| {
             cc.egui_ctx.set_visuals(egui::Visuals::dark());
             Ok(Box::new(RustBoxApp::new(&cc.egui_ctx)))
         }),
-    ) {
-        let _ = std::fs::write("rustbox_error.txt", format!("Startup error:\n{:?}", e));
+    );
+
+    if let Err(err) = run_result {
+        if selected_api != GraphicsApi::Auto {
+            GraphicsApi::Auto.save();
+            if let Err(fallback_err) = eframe::run_native(
+                "RustBox",
+                create_native_options(GraphicsApi::Auto),
+                Box::new(|cc| {
+                    cc.egui_ctx.set_visuals(egui::Visuals::dark());
+                    Ok(Box::new(RustBoxApp::new(&cc.egui_ctx)))
+                }),
+            ) {
+                let _ = std::fs::write(
+                    "rustbox_error.txt",
+                    format!("Startup error:\n{:?}\nFallback error:\n{:?}", err, fallback_err),
+                );
+            }
+        } else {
+            let _ = std::fs::write("rustbox_error.txt", format!("Startup error:\n{:?}", err));
+        }
     }
 }
