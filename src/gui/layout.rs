@@ -142,7 +142,12 @@ pub fn render_viewport(
                 let available = ui.available_size();
                 let display_size = display_options.compute_display_size(available, resolution);
                 let resp = ui.image((texture.id(), display_size));
-                display_options.render_overlay(ui.painter(), resp.rect, resolution);
+                let filter_layer = egui::LayerId::new(
+                    egui::Order::Background,
+                    egui::Id::new("game_screen_filter_layer"),
+                );
+                let filter_painter = ctx.layer_painter(filter_layer).with_clip_rect(resp.rect);
+                display_options.render_overlay(&filter_painter, resp.rect, resolution);
             });
         });
 }
