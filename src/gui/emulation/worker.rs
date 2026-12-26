@@ -5,7 +5,9 @@ use crate::consoles::gameboy::GameBoy;
 use crate::consoles::gameboycolor::GameBoyColor;
 use crate::core::Console;
 use crate::gui::ConsoleType;
-use crate::save_files::{read_save_file, write_save_file};
+use crate::save_files::{
+    read_save_file, read_state_file, write_save_file, write_state_file,
+};
 use eframe::egui;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, TryRecvError};
@@ -23,7 +25,11 @@ pub fn create_console(target: ConsoleType, palette: [u32; 4]) -> Box<dyn Console
     console
 }
 
-fn flush_battery_save(console: &mut Box<dyn Console>, active_rom_name: &Option<String>, force: bool) {
+fn flush_battery_save(
+    console: &mut Box<dyn Console>,
+    active_rom_name: &Option<String>,
+    force: bool,
+) {
     let Some(ref name) = active_rom_name else {
         return;
     };
@@ -137,6 +143,30 @@ pub fn run_worker(
                 Ok(WorkerCommand::SetPalette(palette)) => {
                     console.set_palette(palette);
                     publish_snapshot(console.as_ref(), &shared, &ctx, true, &mut last_ui_notify);
+                }
+                Ok(WorkerCommand::SaveState { slot }) => {
+                    if let Some(ref name) = active_rom_name {
+                        if let Some(state_bytes) = console.save_state() {
+                            write_state_file(name, slot, &state_bytes);
+                        }
+                    }
+                }
+                Ok(WorkerCommand::LoadState { slot }) => {
+                    if let Some(ref name) = active_rom_name {
+                        if let Some(state_bytes) = read_state_file(name, slot) {
+                            if console.load_state(&state_bytes) {
+                                flush_battery_save(&mut console, &active_rom_name, false);
+                                next_deadline = Instant::now();
+                                publish_snapshot(
+                                    console.as_ref(),
+                                    &shared,
+                                    &ctx,
+                                    true,
+                                    &mut last_ui_notify,
+                                );
+                            }
+                        }
+                    }
                 }
                 Ok(WorkerCommand::StepOnce) => {
                     step_once = true;
