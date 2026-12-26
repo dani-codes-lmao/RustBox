@@ -3,9 +3,12 @@ mod gpu;
 mod memory;
 
 use crate::core::Console;
+use crate::state_codec::{StateReader, StateWriter};
 use cpu::CgbCpu;
 use gpu::{CgbGpu, GBC_HEIGHT, GBC_WIDTH};
 use memory::CgbMemoryBus;
+
+const CGB_STATE_MAGIC: &[u8; 8] = b"RBX_CGB1";
 
 pub struct GameBoyColor {
     cpu: CgbCpu,
@@ -114,5 +117,40 @@ impl Console for GameBoyColor {
 
     fn import_save_data(&mut self, data: &[u8]) {
         self.bus.import_eram(data);
+    }
+
+    fn save_state(&self) -> Option<Vec<u8>> {
+        if !self.rom_loaded {
+            return None;
+        }
+        let mut w = StateWriter::new(CGB_STATE_MAGIC);
+        self.cpu.write_state(&mut w);
+        self.bus.write_state(&mut w);
+        self.gpu.write_state(&mut w);
+        Some(w.into_bytes())
+    }
+
+    fn load_state(&mut self, data: &[u8]) -> bool {
+        if !self.rom_loaded {
+            return false;
+        }
+        let Some(mut r) = StateReader::new(data, CGB_STATE_MAGIC) else {
+            return false;
+        };
+        let active_dmg_palette = self.gpu.dmg_palette;
+        if self.cpu.read_state(&mut r).is_none() {
+            return false;
+        }
+        if self.bus.read_state(&mut r).is_none() {
+            return false;
+        }
+        if self
+            .gpu
+            .read_state(&mut r, active_dmg_palette, self.bus.cgb_mode)
+            .is_none()
+        {
+            return false;
+        }
+        r.is_eof()
     }
 }
