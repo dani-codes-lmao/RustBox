@@ -1,11 +1,13 @@
 use super::apu::Apu;
 use super::timer::Timer;
+use crate::save_files::{expected_save_len, has_battery_ram};
 
 pub struct MemoryBus {
     rom: Vec<u8>,
     rom_bank: usize,
     pub vram: [u8; 0x2000],
     eram: [u8; 0x2000],
+    pub eram_dirty: bool,
     wram: [u8; 0x2000],
     oam: [u8; 0xA0],
     pub io: [u8; 0x80],
@@ -29,6 +31,7 @@ impl MemoryBus {
             rom_bank: 1,
             vram: [0; 0x2000],
             eram: [0; 0x2000],
+            eram_dirty: false,
             wram: [0; 0x2000],
             oam: [0; 0xA0],
             io,
@@ -43,6 +46,29 @@ impl MemoryBus {
     pub fn load_rom(&mut self, data: &[u8]) {
         self.rom = data.to_vec();
         self.rom_bank = 1;
+        self.eram.fill(0);
+        self.eram_dirty = false;
+    }
+
+    pub fn has_battery(&self) -> bool {
+        has_battery_ram(&self.rom)
+    }
+
+    pub fn export_eram(&self) -> Option<Vec<u8>> {
+        if !self.has_battery() {
+            return None;
+        }
+        let len = expected_save_len(&self.rom).min(self.eram.len());
+        if len == 0 {
+            return None;
+        }
+        Some(self.eram[..len].to_vec())
+    }
+
+    pub fn import_eram(&mut self, data: &[u8]) {
+        let copy_len = data.len().min(self.eram.len());
+        self.eram[..copy_len].copy_from_slice(&data[..copy_len]);
+        self.eram_dirty = false;
     }
 
     fn read_joypad(&self) -> u8 {
@@ -50,16 +76,32 @@ impl MemoryBus {
         let mut res = 0xCF | (select & 0x30);
 
         if (select & 0x10) == 0 {
-            if self.keys[9] { res &= !0x01; } // Right (D)
-            if self.keys[7] { res &= !0x02; } // Left (A)
-            if self.keys[5] { res &= !0x04; } // Up (W)
-            if self.keys[8] { res &= !0x08; } // Down (S)
+            if self.keys[9] {
+                res &= !0x01;
+            }
+            if self.keys[7] {
+                res &= !0x02;
+            }
+            if self.keys[5] {
+                res &= !0x04;
+            }
+            if self.keys[8] {
+                res &= !0x08;
+            }
         }
         if (select & 0x20) == 0 {
-            if self.keys[0] { res &= !0x01; }  // A (X)
-            if self.keys[10] { res &= !0x02; } // B (Z)
-            if self.keys[14] { res &= !0x04; } // Select (F)
-            if self.keys[13] { res &= !0x08; } // Start (R)
+            if self.keys[0] {
+                res &= !0x01;
+            }
+            if self.keys[10] {
+                res &= !0x02;
+            }
+            if self.keys[14] {
+                res &= !0x04;
+            }
+            if self.keys[13] {
+                res &= !0x08;
+            }
         }
         res
     }
@@ -97,7 +139,13 @@ impl MemoryBus {
                 self.rom_bank = if bank == 0 { 1 } else { bank };
             }
             0x8000..=0x9FFF => self.vram[(addr - 0x8000) as usize] = val,
-            0xA000..=0xBFFF => self.eram[(addr - 0xA000) as usize] = val,
+            0xA000..=0xBFFF => {
+                let idx = (addr - 0xA000) as usize;
+                if self.eram[idx] != val {
+                    self.eram[idx] = val;
+                    self.eram_dirty = true;
+                }
+            }
             0xC000..=0xDFFF => self.wram[(addr - 0xC000) as usize] = val,
             0xE000..=0xFDFF => self.wram[(addr - 0xE000) as usize] = val,
             0xFE00..=0xFE9F => self.oam[(addr - 0xFE00) as usize] = val,
