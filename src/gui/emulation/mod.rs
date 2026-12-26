@@ -82,6 +82,15 @@ impl EmulationRunner {
         });
     }
 
+    pub fn save_state(&mut self, slot: u8) {
+        let _ = self.cmd_tx.send(WorkerCommand::SaveState { slot });
+    }
+
+    pub fn load_state(&mut self, slot: u8) {
+        self.game_fps = 0.0;
+        let _ = self.cmd_tx.send(WorkerCommand::LoadState { slot });
+    }
+
     pub fn reset_timing(&mut self) {
         self.game_fps = 0.0;
         let _ = self.cmd_tx.send(WorkerCommand::ResetTiming);
