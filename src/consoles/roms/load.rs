@@ -12,10 +12,11 @@ pub struct LoadedRom {
 
 pub fn open_external_rom() -> Option<LoadedRom> {
     let path = FileDialog::new()
-        .add_filter("All Supported ROMs", &["ch8", "gb", "gbc"])
+        .add_filter("All Supported ROMs", &["ch8", "gb", "gbc", "nes"])
         .add_filter("CHIP-8 ROMs", &["ch8"])
         .add_filter("Game Boy ROMs", &["gb"])
         .add_filter("Game Boy Color ROMs", &["gbc"])
+        .add_filter("NES ROMs", &["nes"])
         .set_title("Load ROM into RustBox")
         .pick_file()?;
 
@@ -26,7 +27,7 @@ pub fn open_external_rom() -> Option<LoadedRom> {
         .unwrap_or("")
         .to_lowercase();
 
-    if ext != "ch8" && ext != "gb" && ext != "gbc" {
+    if ext != "ch8" && ext != "gb" && ext != "gbc" && ext != "nes" {
         return None;
     }
 
