@@ -7,6 +7,7 @@ mod file_explorer;
 mod fpscap;
 mod fullscreen;
 mod layout;
+mod loadingscreen;
 mod playback;
 mod recent_roms;
 mod resource_monitor;
@@ -18,13 +19,14 @@ pub mod vsync;
 
 use crate::audio::AudioOut;
 use crate::consoles::roms::load::LoadedRom;
-use crate::save_files::{ensure_saves_dir, state_slot_exists};
+use crate::save_files::state_slot_exists;
 use drag_drop::handle_drag_and_drop;
 use eframe::egui;
 use emulation::EmulationRunner;
 use file_explorer::RomExplorer;
 use fullscreen::Fullscreen;
 use layout::{render_status_bar, render_top_bar, render_viewport};
+use loadingscreen::{BootAssets, LoadingScreen, SlowMoReplay};
 use playback::PlaybackControl;
 use recent_roms::RecentRoms;
 use save_states::SaveStateControl;
@@ -40,7 +42,40 @@ pub enum ConsoleType {
     Nes,
 }
 
+enum AppBootState {
+    Loading(LoadingScreen),
+    Ready(Box<ActiveRustBox>),
+}
+
 pub struct RustBoxApp {
+    state: AppBootState,
+}
+
+impl RustBoxApp {
+    pub fn new(_ctx: &egui::Context) -> Self {
+        Self {
+            state: AppBootState::Loading(LoadingScreen::new()),
+        }
+    }
+}
+
+impl eframe::App for RustBoxApp {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        match &mut self.state {
+            AppBootState::Loading(loader) => {
+                if let Some(assets) = loader.update(ctx) {
+                    self.state = AppBootState::Ready(Box::new(ActiveRustBox::from_assets(assets)));
+                    ctx.request_repaint();
+                }
+            }
+            AppBootState::Ready(app) => {
+                app.update_ui(ctx);
+            }
+        }
+    }
+}
+
+struct ActiveRustBox {
     selected_console: ConsoleType,
     audio: Arc<AudioOut>,
     runner: EmulationRunner,
@@ -55,32 +90,27 @@ pub struct RustBoxApp {
     last_rom_data: Option<Vec<u8>>,
     settings: Settings,
     last_viewport_size: egui::Vec2,
+    slowmo_replay: SlowMoReplay,
 }
 
-impl RustBoxApp {
-    pub fn new(ctx: &egui::Context) -> Self {
-        ensure_saves_dir();
-        let settings = Settings::new();
-        let initial_palette = settings.chip8_palette.colors();
-        let audio = Arc::new(AudioOut::new());
-        settings.audio.apply(&audio);
-        let runner = EmulationRunner::new(ctx, initial_palette, Arc::clone(&audio));
-
+impl ActiveRustBox {
+    fn from_assets(assets: BootAssets) -> Self {
         Self {
             selected_console: ConsoleType::Chip8,
-            audio,
-            runner,
-            screen: ScreenRenderer::new(),
-            rom_explorer: RomExplorer::new(),
-            recent_roms: RecentRoms::new(),
+            audio: assets.audio,
+            runner: assets.runner,
+            screen: assets.screen,
+            rom_explorer: assets.rom_explorer,
+            recent_roms: assets.recent_roms,
             rom_loaded: false,
             playback: PlaybackControl::new(),
             save_states: SaveStateControl::new(),
             fullscreen: Fullscreen::new(),
             rom_name: "No ROM Loaded".to_string(),
             last_rom_data: None,
-            settings,
+            settings: assets.settings,
             last_viewport_size: egui::vec2(640.0_f32, 576.0_f32),
+            slowmo_replay: SlowMoReplay::new(),
         }
     }
 
@@ -180,11 +210,9 @@ impl RustBoxApp {
             self.save_states.notify_loaded(slot);
         }
     }
-}
 
-impl eframe::App for RustBoxApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        if !self.settings.controls.is_capturing() {
+    fn update_ui(&mut self, ctx: &egui::Context) {
+        if !self.settings.controls.is_capturing() && !self.slowmo_replay.is_active() {
             self.fullscreen.handle_hotkeys(ctx);
             if self.playback.handle_hotkeys(ctx, self.rom_loaded) {
                 self.on_pause_toggled();
@@ -224,11 +252,15 @@ impl eframe::App for RustBoxApp {
             if actions.settings_changes.audio_changed {
                 self.settings.audio.apply(&self.audio);
             }
+            if actions.settings_changes.replay_loading_slowmo {
+                self.slowmo_replay.start();
+            }
         }
 
         self.handle_save_state_requests();
 
-        let actively_running = self.rom_loaded && !self.playback.paused;
+        let actively_running =
+            self.rom_loaded && !self.playback.paused && !self.slowmo_replay.is_active();
         let step_single_frame =
             self.rom_loaded && self.playback.paused && self.playback.step_requested;
 
@@ -277,6 +309,8 @@ impl eframe::App for RustBoxApp {
             self.apply_loaded_rom(dropped_rom);
         }
 
+        self.slowmo_replay.update(ctx);
+
         let target_step = self
             .settings
             .fps_cap
@@ -291,3 +325,5 @@ impl eframe::App for RustBoxApp {
         );
     }
 }
+
+
