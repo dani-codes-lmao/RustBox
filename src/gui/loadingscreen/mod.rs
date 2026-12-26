@@ -13,7 +13,7 @@ use super::recent_roms::RecentRoms;
 use super::screen_dirty::ScreenRenderer;
 use super::settings::Settings;
 use renderer::render_loading_screen;
-use steps::{execute_boot_step, TOTAL_BOOT_STEPS};
+use steps::{execute_boot_step, BootProgress, TOTAL_BOOT_STEPS};
 
 pub struct BootAssets {
     pub settings: Settings,
@@ -35,6 +35,7 @@ pub struct BootStaging {
 
 pub struct LoadingScreen {
     step: usize,
+    progress: BootProgress,
     rendered_frames: u32,
     visible_since: Option<Instant>,
     last_step_at: Option<Instant>,
@@ -45,6 +46,7 @@ impl LoadingScreen {
     pub fn new() -> Self {
         Self {
             step: 0,
+            progress: BootProgress::new_random(),
             rendered_frames: 0,
             visible_since: None,
             last_step_at: None,
@@ -96,7 +98,8 @@ impl LoadingScreen {
             .map(|t| now.duration_since(t).as_secs_f32())
             .unwrap_or(0.0_f32);
 
-        render_loading_screen(ctx, self.step, elapsed_secs, false);
+        let percent = self.progress.percent_at(self.step);
+        render_loading_screen(ctx, self.step, percent, elapsed_secs, false);
         ctx.request_repaint();
         None
     }
@@ -105,6 +108,7 @@ impl LoadingScreen {
 pub struct SlowMoReplay {
     active: bool,
     step: usize,
+    progress: BootProgress,
     started_at: Instant,
     last_step_at: Instant,
 }
@@ -115,6 +119,7 @@ impl SlowMoReplay {
         Self {
             active: false,
             step: 0,
+            progress: BootProgress::new_random(),
             started_at: now,
             last_step_at: now,
         }
@@ -124,6 +129,7 @@ impl SlowMoReplay {
         let now = Instant::now();
         self.active = true;
         self.step = 0;
+        self.progress = BootProgress::new_random();
         self.started_at = now;
         self.last_step_at = now;
     }
@@ -145,14 +151,16 @@ impl SlowMoReplay {
             self.last_step_at = now;
         }
 
-        if self.step >= TOTAL_BOOT_STEPS && now.duration_since(self.last_step_at) >= Duration::from_millis(1100) {
+        if self.step >= TOTAL_BOOT_STEPS
+            && now.duration_since(self.last_step_at) >= Duration::from_millis(1100)
+        {
             self.active = false;
             return;
         }
 
         let elapsed_secs = now.duration_since(self.started_at).as_secs_f32();
-        render_loading_screen(ctx, self.step, elapsed_secs, true);
+        let percent = self.progress.percent_at(self.step);
+        render_loading_screen(ctx, self.step, percent, elapsed_secs, true);
         ctx.request_repaint();
     }
 }
-
