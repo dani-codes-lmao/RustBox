@@ -1,4 +1,5 @@
 use super::memory::Memory;
+use crate::state_codec::{StateReader, StateWriter};
 use rand::Rng;
 
 pub const WIDTH: usize = 64;
@@ -25,6 +26,31 @@ impl Cpu {
             delay_timer: 0,
             sound_timer: 0,
         }
+    }
+
+    pub fn write_state(&self, w: &mut StateWriter) {
+        w.write_bytes(&self.v);
+        w.write_u16(self.i);
+        w.write_u16(self.pc);
+        w.write_u16_slice(&self.stack);
+        w.write_usize(self.sp);
+        w.write_u8(self.delay_timer);
+        w.write_u8(self.sound_timer);
+    }
+
+    pub fn read_state(&mut self, r: &mut StateReader) -> Option<()> {
+        r.read_bytes_into(&mut self.v)?;
+        self.i = r.read_u16()?;
+        self.pc = r.read_u16()?;
+        r.read_u16_slice_into(&mut self.stack)?;
+        let sp = r.read_usize()?;
+        if sp > self.stack.len() {
+            return None;
+        }
+        self.sp = sp;
+        self.delay_timer = r.read_u8()?;
+        self.sound_timer = r.read_u8()?;
+        Some(())
     }
 
     pub fn step(&mut self, mem: &mut Memory, display: &mut [u32; WIDTH * HEIGHT]) {
