@@ -4,6 +4,7 @@ mod persistence;
 use crate::graphics_api::GraphicsApi;
 use crate::gui::audiocontrols::AudioControls;
 use crate::gui::controls::{render_controls_window, ControlConfig};
+use crate::gui::display_filter::DisplayOptions;
 use crate::gui::fpscap::{render_fps_hud, FpsCap};
 use crate::gui::resource_monitor::ResourceMonitor;
 use crate::gui::restart::restart_application;
@@ -20,6 +21,7 @@ pub struct Settings {
     pub audio: AudioControls,
     pub fps_cap: FpsCap,
     pub vsync: VsyncSetting,
+    pub display: DisplayOptions,
     pub graphics_api: GraphicsApi,
     pub gb_palette: GbPalette,
     pub chip8_palette: Chip8Palette,
@@ -52,6 +54,9 @@ impl Settings {
                 persist_needed = true;
             }
             self.vsync.render_checkbox(ui);
+            if self.display.render_menu_items(ui) {
+                persist_needed = true;
+            }
             if self.resource_monitor.render_menu_controls(ui) {
                 persist_needed = true;
             }
