@@ -1,6 +1,7 @@
 use super::apu::Apu;
 use super::timer::Timer;
 use crate::save_files::{expected_save_len, has_battery_ram};
+use crate::state_codec::{StateReader, StateWriter};
 
 pub struct MemoryBus {
     rom: Vec<u8>,
@@ -21,10 +22,10 @@ pub struct MemoryBus {
 impl MemoryBus {
     pub fn new() -> Self {
         let mut io = [0; 0x80];
-        io[0x40] = 0x91; // LCDC
-        io[0x47] = 0xFC; // BGP
-        io[0x48] = 0xFF; // OBP0
-        io[0x49] = 0xFF; // OBP1
+        io[0x40] = 0x91;
+        io[0x47] = 0xFC;
+        io[0x48] = 0xFF;
+        io[0x49] = 0xFF;
 
         Self {
             rom: vec![0; 0x8000],
@@ -41,6 +42,32 @@ impl MemoryBus {
             timer: Timer::new(),
             apu: Apu::new(),
         }
+    }
+
+    pub fn write_state(&self, w: &mut StateWriter) {
+        w.write_usize(self.rom_bank);
+        w.write_bytes(&self.vram);
+        w.write_bytes(&self.eram);
+        w.write_bytes(&self.wram);
+        w.write_bytes(&self.oam);
+        w.write_bytes(&self.io);
+        w.write_bytes(&self.hram);
+        w.write_u8(self.ie);
+        self.timer.write_state(w);
+    }
+
+    pub fn read_state(&mut self, r: &mut StateReader) -> Option<()> {
+        self.rom_bank = r.read_usize()?;
+        r.read_bytes_into(&mut self.vram)?;
+        r.read_bytes_into(&mut self.eram)?;
+        r.read_bytes_into(&mut self.wram)?;
+        r.read_bytes_into(&mut self.oam)?;
+        r.read_bytes_into(&mut self.io)?;
+        r.read_bytes_into(&mut self.hram)?;
+        self.ie = r.read_u8()?;
+        self.timer.read_state(r)?;
+        self.eram_dirty = true;
+        Some(())
     }
 
     pub fn load_rom(&mut self, data: &[u8]) {
