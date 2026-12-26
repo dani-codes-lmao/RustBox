@@ -30,7 +30,8 @@ impl AudioProducer {
         if let Ok(mut buf) = self.ring.lock() {
             if buf.len() + samples.len() > MAX_BUFFERED_SAMPLES {
                 let overflow = (buf.len() + samples.len()) - MAX_BUFFERED_SAMPLES;
-                buf.drain(..overflow.min(buf.len()));
+                let drain_len = overflow.min(buf.len());
+                buf.drain(..drain_len);
             }
             buf.extend(samples.iter().copied());
         }
