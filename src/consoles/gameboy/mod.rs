@@ -5,9 +5,12 @@ mod memory;
 pub mod timer;
 
 use crate::core::Console;
+use crate::state_codec::{StateReader, StateWriter};
 use cpu::Cpu;
 use gpu::{Gpu, GB_HEIGHT, GB_WIDTH};
 use memory::MemoryBus;
+
+const DMG_STATE_MAGIC: &[u8; 8] = b"RBX_DMG1";
 
 pub struct GameBoy {
     cpu: Cpu,
@@ -98,5 +101,36 @@ impl Console for GameBoy {
 
     fn import_save_data(&mut self, data: &[u8]) {
         self.bus.import_eram(data);
+    }
+
+    fn save_state(&self) -> Option<Vec<u8>> {
+        if !self.rom_loaded {
+            return None;
+        }
+        let mut w = StateWriter::new(DMG_STATE_MAGIC);
+        self.cpu.write_state(&mut w);
+        self.bus.write_state(&mut w);
+        self.gpu.write_state(&mut w);
+        Some(w.into_bytes())
+    }
+
+    fn load_state(&mut self, data: &[u8]) -> bool {
+        if !self.rom_loaded {
+            return false;
+        }
+        let Some(mut r) = StateReader::new(data, DMG_STATE_MAGIC) else {
+            return false;
+        };
+        let active_palette = self.gpu.palette;
+        if self.cpu.read_state(&mut r).is_none() {
+            return false;
+        }
+        if self.bus.read_state(&mut r).is_none() {
+            return false;
+        }
+        if self.gpu.read_state(&mut r, active_palette).is_none() {
+            return false;
+        }
+        r.is_eof()
     }
 }
