@@ -66,11 +66,18 @@ impl EmulationRunner {
             .send(WorkerCommand::SwitchConsole { target, palette });
     }
 
-    pub fn load_rom(&mut self, target: ConsoleType, palette: [u32; 4], data: Vec<u8>) {
+    pub fn load_rom(
+        &mut self,
+        target: ConsoleType,
+        palette: [u32; 4],
+        rom_name: String,
+        data: Vec<u8>,
+    ) {
         self.game_fps = 0.0;
         let _ = self.cmd_tx.send(WorkerCommand::LoadRom {
             target,
             palette,
+            rom_name,
             data,
         });
     }
