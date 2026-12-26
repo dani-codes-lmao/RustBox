@@ -3,6 +3,7 @@ mod palette;
 mod sprites;
 
 use super::memory::CgbMemoryBus;
+use crate::state_codec::{StateReader, StateWriter};
 use background::render_bg_and_window;
 use palette::{remap_framebuffer, DEFAULT_DMG_PALETTE};
 use sprites::render_sprites;
@@ -31,6 +32,37 @@ impl CgbGpu {
         }
     }
 
+    pub fn write_state(&self, w: &mut StateWriter) {
+        w.write_u32(self.dot_clock);
+        w.write_u8(self.scanline);
+        w.write_u8(self.window_line);
+        w.write_bool(self.hblank_hdma_done);
+        w.write_u32_slice(&self.dmg_palette);
+        w.write_u32_slice(&self.framebuffer);
+    }
+
+    pub fn read_state(
+        &mut self,
+        r: &mut StateReader,
+        active_dmg_palette: [u32; 4],
+        cgb_mode: bool,
+    ) -> Option<()> {
+        self.dot_clock = r.read_u32()?;
+        self.scanline = r.read_u8()?;
+        self.window_line = r.read_u8()?;
+        self.hblank_hdma_done = r.read_bool()?;
+        let mut saved_palette = [0u32; 4];
+        r.read_u32_slice_into(&mut saved_palette)?;
+        r.read_u32_slice_into(&mut self.framebuffer)?;
+        self.dmg_palette = saved_palette;
+        if !cgb_mode {
+            self.set_dmg_fallback_palette(active_dmg_palette);
+        } else {
+            self.dmg_palette = active_dmg_palette;
+        }
+        Some(())
+    }
+
     pub fn set_dmg_fallback_palette(&mut self, new_palette: [u32; 4]) {
         remap_framebuffer(&mut self.framebuffer, &self.dmg_palette, &new_palette);
         self.dmg_palette = new_palette;
@@ -49,7 +81,6 @@ impl CgbGpu {
 
         self.dot_clock += cycles;
 
-        // Trigger HBlank HDMA once per visible scanline around dot 252
         if self.scanline < 144 && self.dot_clock >= 252 && !self.hblank_hdma_done {
             self.hblank_hdma_done = true;
             bus.step_hdma_hblank();
