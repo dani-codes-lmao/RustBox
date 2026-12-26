@@ -28,12 +28,19 @@ impl EmulationRunner {
         let shared = Arc::new(SharedState::new(initial.clone()));
         let (cmd_tx, cmd_rx) = mpsc::channel();
 
+        let audio_producer = audio.producer();
         let worker_ctx = ctx.clone();
         let worker_shared = Arc::clone(&shared);
         let worker_handle = thread::Builder::new()
             .name("rustbox-emu-worker".to_string())
             .spawn(move || {
-                run_worker(worker_ctx, initial_palette, audio, worker_shared, cmd_rx);
+                run_worker(
+                    worker_ctx,
+                    initial_palette,
+                    audio_producer,
+                    worker_shared,
+                    cmd_rx,
+                );
             })
             .ok();
 
