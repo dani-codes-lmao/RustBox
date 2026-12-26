@@ -12,6 +12,30 @@ pub enum FpsCap {
 }
 
 impl FpsCap {
+    pub fn id(&self) -> &'static str {
+        match self {
+            FpsCap::Fps10 => "10",
+            FpsCap::Fps30 => "30",
+            FpsCap::Fps60 => "60",
+            FpsCap::Fps120 => "120",
+            FpsCap::Fps240 => "240",
+            FpsCap::Fps480 => "480",
+            FpsCap::Uncapped => "uncapped",
+        }
+    }
+
+    pub fn from_id(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "10" => FpsCap::Fps10,
+            "30" => FpsCap::Fps30,
+            "120" => FpsCap::Fps120,
+            "240" => FpsCap::Fps240,
+            "480" => FpsCap::Fps480,
+            "uncapped" => FpsCap::Uncapped,
+            _ => FpsCap::Fps60,
+        }
+    }
+
     pub fn label(&self) -> &'static str {
         match self {
             FpsCap::Fps10 => "10 FPS",
@@ -36,7 +60,8 @@ impl FpsCap {
         }
     }
 
-    pub fn render_submenu(&mut self, ui: &mut egui::Ui) {
+    pub fn render_submenu(&mut self, ui: &mut egui::Ui) -> bool {
+        let mut changed = false;
         ui.menu_button(format!("Game FPS: {}", self.label()), |ui| {
             let options = [
                 FpsCap::Fps10,
@@ -49,11 +74,15 @@ impl FpsCap {
             ];
             for cap in options {
                 if ui.selectable_label(*self == cap, cap.label()).clicked() {
-                    *self = cap;
+                    if *self != cap {
+                        *self = cap;
+                        changed = true;
+                    }
                     ui.close_menu();
                 }
             }
         });
+        changed
     }
 }
 
