@@ -54,14 +54,12 @@ impl RomExplorer {
         }
     }
 
-    /// Renders the "📦 Built-in ROMs" folder explorer dropdown and returns the clicked ROM (if any).
     pub fn render(&mut self, ui: &mut egui::Ui) -> Option<&'static BuiltinRom> {
         let mut selected_rom = None;
 
         ui.menu_button("📦 Built-in ROMs", |ui| {
             ui.set_min_width(290.0);
 
-            // Search bar + clear button
             ui.horizontal(|ui| {
                 ui.label("🔍");
                 let text_edit = egui::TextEdit::singleline(&mut self.search_query)
@@ -74,7 +72,6 @@ impl RomExplorer {
                 }
             });
 
-            // Sort selector
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new("Sort:").weak().size(12.0));
                 let modes = [
@@ -97,7 +94,6 @@ impl RomExplorer {
 
             let query = self.search_query.trim().to_lowercase();
             if !query.is_empty() {
-                // Live filtered search across all consoles & folders
                 let mut matches: Vec<&'static BuiltinRom> = BUILTIN_ROMS
                     .iter()
                     .filter(|r| {
@@ -133,7 +129,6 @@ impl RomExplorer {
                 return;
             }
 
-            // Standard console folder tree when search bar is empty
             let gb_count = BUILTIN_ROMS.iter().filter(|r| r.ext == "gb").count();
             ui.menu_button(format!("📁 GB Files ({})", gb_count), |ui| {
                 ui.set_min_width(275.0);
@@ -146,6 +141,14 @@ impl RomExplorer {
             ui.menu_button(format!("📁 GBC Files ({})", gbc_count), |ui| {
                 ui.set_min_width(275.0);
                 if let Some(rom) = render_console_folder(ui, "gbc", self.sort_mode) {
+                    selected_rom = Some(rom);
+                }
+            });
+
+            let nes_count = BUILTIN_ROMS.iter().filter(|r| r.ext == "nes").count();
+            ui.menu_button(format!("📁 NES Files ({})", nes_count), |ui| {
+                ui.set_min_width(275.0);
+                if let Some(rom) = render_console_folder(ui, "nes", self.sort_mode) {
                     selected_rom = Some(rom);
                 }
             });
@@ -207,7 +210,6 @@ fn render_console_folder(
     folders.sort();
     folders.dedup();
 
-    // 1. Subfolders first
     for folder in folders {
         let mut folder_roms: Vec<&'static BuiltinRom> =
             roms.iter().copied().filter(|r| r.folder == folder).collect();
@@ -230,7 +232,6 @@ fn render_console_folder(
         ui.separator();
     }
 
-    // 2. Root files in this console folder
     let mut root_roms: Vec<&'static BuiltinRom> =
         roms.iter().copied().filter(|r| r.folder.is_empty()).collect();
     sort_mode.sort_roms(&mut root_roms);
