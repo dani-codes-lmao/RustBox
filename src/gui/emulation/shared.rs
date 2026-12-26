@@ -14,6 +14,12 @@ pub enum WorkerCommand {
         data: Vec<u8>,
     },
     SetPalette([u32; 4]),
+    SaveState {
+        slot: u8,
+    },
+    LoadState {
+        slot: u8,
+    },
     StepOnce,
     ResetTiming,
     Shutdown,
