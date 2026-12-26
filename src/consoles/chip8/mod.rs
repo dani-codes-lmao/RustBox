@@ -2,15 +2,18 @@ mod cpu;
 mod memory;
 
 use crate::core::Console;
+use crate::state_codec::{StateReader, StateWriter};
 use cpu::{Cpu, HEIGHT, WIDTH};
 use memory::Memory;
+
+const CHIP8_STATE_MAGIC: &[u8; 8] = b"RBX_CH81";
 
 pub struct Chip8 {
     cpu: Cpu,
     memory: Memory,
     display: [u32; WIDTH * HEIGHT],
     frame_buffer: [u32; WIDTH * HEIGHT],
-    palette: [u32; 2], // [background, foreground]
+    palette: [u32; 2],
     rom_loaded: bool,
 }
 
@@ -78,5 +81,39 @@ impl Console for Chip8 {
 
     fn is_audio_active(&self) -> bool {
         self.rom_loaded && self.cpu.sound_timer > 0
+    }
+
+    fn save_state(&self) -> Option<Vec<u8>> {
+        if !self.rom_loaded {
+            return None;
+        }
+        let mut w = StateWriter::new(CHIP8_STATE_MAGIC);
+        self.cpu.write_state(&mut w);
+        self.memory.write_state(&mut w);
+        w.write_u32_slice(&self.display);
+        Some(w.into_bytes())
+    }
+
+    fn load_state(&mut self, data: &[u8]) -> bool {
+        if !self.rom_loaded {
+            return false;
+        }
+        let Some(mut r) = StateReader::new(data, CHIP8_STATE_MAGIC) else {
+            return false;
+        };
+        if self.cpu.read_state(&mut r).is_none() {
+            return false;
+        }
+        if self.memory.read_state(&mut r).is_none() {
+            return false;
+        }
+        if r.read_u32_slice_into(&mut self.display).is_none() {
+            return false;
+        }
+        if !r.is_eof() {
+            return false;
+        }
+        self.refresh_frame_buffer();
+        true
     }
 }
