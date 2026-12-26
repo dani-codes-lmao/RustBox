@@ -103,11 +103,14 @@ pub fn render_top_bar(
     actions
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn render_status_bar(
     ctx: &egui::Context,
     core_name: &str,
     rom_name: &str,
     resolution: (usize, usize),
+    viewport_available: egui::Vec2,
+    display_options: DisplayOptions,
     rom_loaded: bool,
     playback: &PlaybackControl,
     save_states: &mut SaveStateControl,
@@ -121,8 +124,9 @@ pub fn render_status_bar(
             save_states.render_status_badge(ui);
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let (w, h) = resolution;
-                ui.label(format!("{}x{}", w, h));
+                let res_label =
+                    display_options.format_scaled_resolution(viewport_available, resolution);
+                ui.label(res_label);
             });
         });
     });
@@ -134,24 +138,27 @@ pub fn render_viewport(
     display_options: DisplayOptions,
     texture: &egui::TextureHandle,
     resolution: (usize, usize),
-) {
+) -> egui::Vec2 {
+    let mut viewport_available = egui::vec2(640.0, 576.0);
+
     egui::CentralPanel::default()
         .frame(fullscreen.panel_frame(ctx))
         .show(ctx, |ui| {
             let available_rect = ui.available_rect_before_wrap();
+            viewport_available = available_rect.size();
+
             let display_size =
-                display_options.compute_display_size(available_rect.size(), resolution);
+                display_options.compute_display_size(viewport_available, resolution);
             let game_rect = egui::Rect::from_center_size(available_rect.center(), display_size);
+            let clipped_rect = game_rect.intersect(available_rect);
 
             ui.allocate_new_ui(egui::UiBuilder::new().max_rect(game_rect), |ui| {
                 ui.image((texture.id(), display_size));
             });
 
-            let filter_layer = egui::LayerId::new(
-                egui::Order::Background,
-                egui::Id::new("game_screen_filter_layer"),
-            );
-            let filter_painter = ctx.layer_painter(filter_layer).with_clip_rect(game_rect);
+            let filter_painter = ui.painter().with_clip_rect(clipped_rect);
             display_options.render_overlay(&filter_painter, game_rect, resolution);
         });
+
+    viewport_available
 }
