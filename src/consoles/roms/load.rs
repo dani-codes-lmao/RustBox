@@ -2,13 +2,14 @@ use super::BuiltinRom;
 use rfd::FileDialog;
 use std::fs;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use xz2::read::XzDecoder;
 
 pub struct LoadedRom {
     pub ext: String,
     pub display_name: String,
     pub data: Vec<u8>,
+    pub source_path: Option<PathBuf>,
 }
 
 pub fn is_supported_extension(ext: &str) -> bool {
@@ -40,6 +41,7 @@ pub fn load_from_path(path: &Path) -> Option<LoadedRom> {
         ext,
         display_name,
         data,
+        source_path: Some(path.to_path_buf()),
     })
 }
 
@@ -65,6 +67,7 @@ pub fn load_from_bytes(file_name: &str, data: Vec<u8>) -> Option<LoadedRom> {
         ext,
         display_name,
         data,
+        source_path: None,
     })
 }
 
@@ -94,5 +97,6 @@ pub fn load_builtin(rom: &BuiltinRom) -> LoadedRom {
         ext: rom.ext.to_string(),
         display_name: format!("{} (Built-in)", rom.title),
         data,
+        source_path: None,
     }
 }
