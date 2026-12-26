@@ -144,7 +144,7 @@ pub fn render_viewport(
     egui::CentralPanel::default()
         .frame(fullscreen.panel_frame(ctx))
         .show(ctx, |ui| {
-            let available_rect = ui.available_rect_before_wrap();
+            let available_rect = ui.max_rect();
             viewport_available = available_rect.size();
 
             let display_size =
