@@ -155,25 +155,45 @@ impl DisplayOptions {
     ) -> egui::Vec2 {
         let width = resolution.0.max(1) as f32;
         let height = resolution.1.max(1) as f32;
+        let avail_w = available.x.max(width);
+        let avail_h = available.y.max(height);
 
-        if let Some(mult) = self.scale_factor.multiplier() {
-            return egui::vec2(width * mult, height * mult);
+        let max_int_scale = (avail_w / width).floor().min((avail_h / height).floor()).max(1.0);
+
+        if let Some(requested) = self.scale_factor.multiplier() {
+            let clamped = requested.min(max_int_scale).max(1.0);
+            return egui::vec2(width * clamped, height * clamped);
         }
 
         if self.integer_scaling {
-            let max_scale_x = (available.x / width).floor();
-            let max_scale_y = (available.y / height).floor();
-            let scale = max_scale_x.min(max_scale_y).max(1.0);
-            egui::vec2(width * scale, height * scale)
+            egui::vec2(width * max_int_scale, height * max_int_scale)
         } else {
             let aspect = width / height;
-            let mut display_w = available.x;
+            let mut display_w = avail_w;
             let mut display_h = display_w / aspect;
-            if display_h > available.y {
-                display_h = available.y;
+            if display_h > avail_h {
+                display_h = avail_h;
                 display_w = display_h * aspect;
             }
             egui::vec2(display_w, display_h)
+        }
+    }
+
+    pub fn format_scaled_resolution(
+        &self,
+        available: egui::Vec2,
+        resolution: (usize, usize),
+    ) -> String {
+        let size = self.compute_display_size(available, resolution);
+        let out_w = size.x.round() as usize;
+        let out_h = size.y.round() as usize;
+        let base_w = resolution.0.max(1) as f32;
+        let scale = size.x / base_w;
+
+        if (scale - scale.round()).abs() < 0.01 {
+            format!("{}x{} ({}x)", out_w, out_h, scale.round() as usize)
+        } else {
+            format!("{}x{} ({:.2}x)", out_w, out_h, scale)
         }
     }
 
