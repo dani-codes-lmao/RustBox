@@ -17,7 +17,6 @@ pub const GB_ACTION_LABELS: [&str; 8] = [
     "Start",
 ];
 
-/// Order of CHIP-8 keys as laid out on the classic 4x4 hex keypad.
 pub const CHIP8_KEYPAD_ORDER: [usize; 16] = [
     0x1, 0x2, 0x3, 0xC,
     0x4, 0x5, 0x6, 0xD,
@@ -37,9 +36,7 @@ pub enum BindingTarget {
 }
 
 pub struct ControlConfig {
-    /// [Up, Down, Left, Right, A, B, Select, Start]
     pub gb: [egui::Key; 8],
-    /// Indexed by CHIP-8 hex key value `0x0..=0xF`
     pub chip8: [egui::Key; 16],
     pub listening_for: Option<BindingTarget>,
 }
@@ -47,35 +44,35 @@ pub struct ControlConfig {
 impl ControlConfig {
     pub fn default_gb() -> [egui::Key; 8] {
         [
-            egui::Key::W, // Up
-            egui::Key::S, // Down
-            egui::Key::A, // Left
-            egui::Key::D, // Right
-            egui::Key::X, // A
-            egui::Key::Z, // B
-            egui::Key::F, // Select
-            egui::Key::R, // Start
+            egui::Key::W,
+            egui::Key::S,
+            egui::Key::A,
+            egui::Key::D,
+            egui::Key::X,
+            egui::Key::Z,
+            egui::Key::F,
+            egui::Key::R,
         ]
     }
 
     pub fn default_chip8() -> [egui::Key; 16] {
         [
-            egui::Key::X,    // 0
-            egui::Key::Num1, // 1
-            egui::Key::Num2, // 2
-            egui::Key::Num3, // 3
-            egui::Key::Q,    // 4
-            egui::Key::W,    // 5
-            egui::Key::E,    // 6
-            egui::Key::A,    // 7
-            egui::Key::S,    // 8
-            egui::Key::D,    // 9
-            egui::Key::Z,    // A
-            egui::Key::C,    // B
-            egui::Key::Num4, // C
-            egui::Key::R,    // D
-            egui::Key::F,    // E
-            egui::Key::V,    // F
+            egui::Key::X,
+            egui::Key::Num1,
+            egui::Key::Num2,
+            egui::Key::Num3,
+            egui::Key::Q,
+            egui::Key::W,
+            egui::Key::E,
+            egui::Key::A,
+            egui::Key::S,
+            egui::Key::D,
+            egui::Key::Z,
+            egui::Key::C,
+            egui::Key::Num4,
+            egui::Key::R,
+            egui::Key::F,
+            egui::Key::V,
         ]
     }
 
@@ -122,9 +119,7 @@ pub fn poll_keys(
             }
             keys
         }
-        ConsoleType::GameBoy | ConsoleType::GameBoyColor => {
-            // Unified 16-slot array indices expected by GameBoy & GameBoyColor memory buses:
-            // 5 = Up, 8 = Down, 7 = Left, 9 = Right, 0 = A, 10 = B, 14 = Select, 13 = Start
+        ConsoleType::GameBoy | ConsoleType::GameBoyColor | ConsoleType::Nes => {
             let mut keys = [false; 16];
             keys[5] = i.key_down(config.gb[0]);
             keys[8] = i.key_down(config.gb[1]);
