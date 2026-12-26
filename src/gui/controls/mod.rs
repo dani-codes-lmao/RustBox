@@ -1,5 +1,5 @@
 mod editor;
-mod storage;
+pub mod storage;
 
 use super::ConsoleType;
 use eframe::egui;
