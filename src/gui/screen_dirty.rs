@@ -12,7 +12,7 @@ impl ScreenRenderer {
     pub fn new() -> Self {
         Self {
             texture: None,
-            cached_size:,
+            cached_size: [usize::default(); 2],
             dirty: true,
             last_generation: 0,
         }
@@ -24,7 +24,7 @@ impl ScreenRenderer {
 
     pub fn reset(&mut self) {
         self.texture = None;
-        self.cached_size =;
+        self.cached_size = [usize::default(); 2];
         self.dirty = true;
         self.last_generation = 0;
     }
@@ -70,7 +70,6 @@ impl ScreenRenderer {
         monitor_enabled: bool,
     ) {
         if actively_running {
-            // Display never needs UI repaints faster than ~120 Hz even when core runs uncapped
             let interval = target_step_secs
                 .unwrap_or(1.0 / 120.0)
                 .clamp(1.0 / 120.0, 1.0 / 10.0);
