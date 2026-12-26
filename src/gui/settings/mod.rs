@@ -30,6 +30,7 @@ pub struct Settings {
 pub struct SettingsChanges {
     pub palette_changed: bool,
     pub audio_changed: bool,
+    pub replay_loading_slowmo: bool,
 }
 
 impl Settings {
@@ -45,11 +46,12 @@ impl Settings {
         let mut changes = SettingsChanges {
             palette_changed: false,
             audio_changed: false,
+            replay_loading_slowmo: false,
         };
         let mut persist_needed = false;
 
         ui.menu_button("⚙ Settings", |ui| {
-            ui.set_min_width(225.0);
+            ui.set_min_width(225.0_f32);
             if ui.checkbox(&mut self.show_fps, "Show Game FPS").changed() {
                 persist_needed = true;
             }
@@ -105,6 +107,15 @@ impl Settings {
                 changes.palette_changed = true;
                 persist_needed = true;
             }
+
+            ui.separator();
+            if ui
+                .button("🎬 Replay Loading Screen (Slow-Mo)")
+                .clicked()
+            {
+                changes.replay_loading_slowmo = true;
+                ui.close_menu();
+            }
         });
 
         if persist_needed {
@@ -124,3 +135,5 @@ impl Settings {
         render_controls_window(ctx, &mut self.show_controls, &mut self.controls);
     }
 }
+
+
