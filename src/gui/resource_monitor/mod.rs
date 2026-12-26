@@ -13,6 +13,20 @@ pub enum MonitorMode {
 }
 
 impl MonitorMode {
+    pub fn id(&self) -> &'static str {
+        match self {
+            MonitorMode::Window => "window",
+            MonitorMode::BuiltIn => "builtin",
+        }
+    }
+
+    pub fn from_id(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "window" => MonitorMode::Window,
+            _ => MonitorMode::BuiltIn,
+        }
+    }
+
     pub fn label(&self) -> &'static str {
         match self {
             MonitorMode::Window => "Window",
@@ -36,8 +50,11 @@ impl ResourceMonitor {
         }
     }
 
-    pub fn render_menu_controls(&mut self, ui: &mut egui::Ui) {
-        ui.checkbox(&mut self.enabled, "Resource Monitor");
+    pub fn render_menu_controls(&mut self, ui: &mut egui::Ui) -> bool {
+        let mut changed = false;
+        if ui.checkbox(&mut self.enabled, "Resource Monitor").changed() {
+            changed = true;
+        }
         ui.add_enabled_ui(self.enabled, |ui| {
             ui.horizontal(|ui| {
                 ui.add_space(16.0);
@@ -48,8 +65,10 @@ impl ResourceMonitor {
                         MonitorMode::BuiltIn.label(),
                     )
                     .clicked()
+                    && self.mode != MonitorMode::BuiltIn
                 {
                     self.mode = MonitorMode::BuiltIn;
+                    changed = true;
                 }
                 if ui
                     .selectable_label(
@@ -57,11 +76,14 @@ impl ResourceMonitor {
                         MonitorMode::Window.label(),
                     )
                     .clicked()
+                    && self.mode != MonitorMode::Window
                 {
                     self.mode = MonitorMode::Window;
+                    changed = true;
                 }
             });
         });
+        changed
     }
 
     pub fn render(&mut self, ctx: &egui::Context, fps_hud_visible: bool) {
