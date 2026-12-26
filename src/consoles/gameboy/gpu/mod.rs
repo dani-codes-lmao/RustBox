@@ -3,6 +3,7 @@ mod palette;
 mod sprites;
 
 use super::memory::MemoryBus;
+use crate::state_codec::{StateReader, StateWriter};
 use background::render_bg_and_window;
 use palette::{remap_framebuffer, DEFAULT_PALETTE};
 use sprites::render_sprites;
@@ -27,6 +28,26 @@ impl Gpu {
             scanline: 0,
             window_line: 0,
         }
+    }
+
+    pub fn write_state(&self, w: &mut StateWriter) {
+        w.write_u32(self.dot_clock);
+        w.write_u8(self.scanline);
+        w.write_u8(self.window_line);
+        w.write_u32_slice(&self.palette);
+        w.write_u32_slice(&self.framebuffer);
+    }
+
+    pub fn read_state(&mut self, r: &mut StateReader, active_palette: [u32; 4]) -> Option<()> {
+        self.dot_clock = r.read_u32()?;
+        self.scanline = r.read_u8()?;
+        self.window_line = r.read_u8()?;
+        let mut saved_palette = [0u32; 4];
+        r.read_u32_slice_into(&mut saved_palette)?;
+        r.read_u32_slice_into(&mut self.framebuffer)?;
+        self.palette = saved_palette;
+        self.set_palette(active_palette);
+        Some(())
     }
 
     pub fn set_palette(&mut self, new_palette: [u32; 4]) {
@@ -97,7 +118,6 @@ impl Gpu {
             }
         }
 
-        // Update STAT PPU mode bits (0 = HBlank, 1 = VBlank, 2 = OAM Scan, 3 = Drawing)
         let new_mode = if self.scanline >= 144 {
             1
         } else if self.dot_clock < 80 {
@@ -121,7 +141,7 @@ impl Gpu {
                 bus.write_byte(0xFF0F, if_reg | 0x02);
             }
         }
-        stat |= 0x80; // Bit 7 of STAT always reads as 1 on DMG
+        stat |= 0x80;
         bus.write_byte(0xFF41, stat);
     }
 }
