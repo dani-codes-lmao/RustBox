@@ -6,6 +6,37 @@ use std::sync::{Arc, Mutex};
 
 const MAX_BUFFERED_SAMPLES: usize = 8192; // ~90ms stereo ceiling to prevent lag
 
+/// Thread-safe (`Send + Sync`) handle for pushing audio samples from the worker thread.
+#[derive(Clone)]
+pub struct AudioProducer {
+    beep_active: Arc<AtomicBool>,
+    ring: Arc<Mutex<VecDeque<f32>>>,
+    sample_rate: u32,
+}
+
+impl AudioProducer {
+    pub fn sample_rate(&self) -> u32 {
+        self.sample_rate
+    }
+
+    pub fn set_beep(&self, active: bool) {
+        self.beep_active.store(active, Ordering::Relaxed);
+    }
+
+    pub fn push_samples(&self, samples: &[f32]) {
+        if samples.is_empty() {
+            return;
+        }
+        if let Ok(mut buf) = self.ring.lock() {
+            if buf.len() + samples.len() > MAX_BUFFERED_SAMPLES {
+                let overflow = (buf.len() + samples.len()) - MAX_BUFFERED_SAMPLES;
+                buf.drain(..overflow.min(buf.len()));
+            }
+            buf.extend(samples.iter().copied());
+        }
+    }
+}
+
 pub struct AudioOut {
     _stream: Option<Stream>,
     beep_active: Arc<AtomicBool>,
@@ -41,8 +72,12 @@ impl AudioOut {
         }
     }
 
-    pub fn sample_rate(&self) -> u32 {
-        self.sample_rate
+    pub fn producer(&self) -> AudioProducer {
+        AudioProducer {
+            beep_active: Arc::clone(&self.beep_active),
+            ring: Arc::clone(&self.ring),
+            sample_rate: self.sample_rate,
+        }
     }
 
     pub fn set_volume(&self, volume: f32) {
@@ -54,29 +89,10 @@ impl AudioOut {
         self.muted.store(muted, Ordering::Relaxed);
     }
 
-    pub fn set_beep(&self, active: bool) {
-        self.beep_active.store(active, Ordering::Relaxed);
-    }
-
     pub fn clear(&self) {
         self.beep_active.store(false, Ordering::Relaxed);
         if let Ok(mut buf) = self.ring.lock() {
             buf.clear();
-        }
-    }
-
-    pub fn push_samples(&self, samples: &[f32]) {
-        if samples.is_empty() {
-            return;
-        }
-        if let Ok(mut buf) = self.ring.lock() {
-            if buf.len() + samples.len() > MAX_BUFFERED_SAMPLES {
-                let overflow = (buf.len() + samples.len()) - MAX_BUFFERED_SAMPLES;
-                for _ in 0..overflow.min(buf.len()) {
-                    buf.pop_front();
-                }
-            }
-            buf.extend(samples.iter().copied());
         }
     }
 
