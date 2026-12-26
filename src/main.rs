@@ -5,6 +5,7 @@ mod consoles;
 mod core;
 mod graphics_api;
 mod gui;
+mod save_files;
 mod settings_store;
 
 use eframe::egui;
