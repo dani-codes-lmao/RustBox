@@ -21,4 +21,10 @@ pub trait Console: Send {
         None
     }
     fn import_save_data(&mut self, _data: &[u8]) {}
+    fn save_state(&self) -> Option<Vec<u8>> {
+        None
+    }
+    fn load_state(&mut self, _data: &[u8]) -> bool {
+        false
+    }
 }
