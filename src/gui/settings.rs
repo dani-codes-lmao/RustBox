@@ -2,6 +2,8 @@ use super::audiocontrols::AudioControls;
 use super::controls::{render_controls_window, ControlConfig};
 use super::fpscap::{render_fps_hud, FpsCap};
 use super::resource_monitor::ResourceMonitor;
+use super::restart::restart_application;
+use crate::graphics_api::GraphicsApi;
 use eframe::egui;
 
 #[derive(PartialEq, Clone, Copy)]
@@ -67,6 +69,7 @@ pub struct Settings {
     pub resource_monitor: ResourceMonitor,
     pub audio: AudioControls,
     pub fps_cap: FpsCap,
+    pub graphics_api: GraphicsApi,
     pub gb_palette: GbPalette,
     pub chip8_palette: Chip8Palette,
 }
@@ -85,6 +88,7 @@ impl Settings {
             resource_monitor: ResourceMonitor::new(),
             audio: AudioControls::new(),
             fps_cap: FpsCap::Fps60,
+            graphics_api: GraphicsApi::load(),
             gb_palette: GbPalette::ClassicGreen,
             chip8_palette: Chip8Palette::ClassicBW,
         }
@@ -110,6 +114,28 @@ impl Settings {
             ui.separator();
 
             self.fps_cap.render_submenu(ui);
+
+            ui.menu_button(
+                format!("Graphics API: {}", self.graphics_api.short_label()),
+
+                |ui| {
+                    for api in GraphicsApi::ALL {
+                        let selected = self.graphics_api == api;
+                        if ui.selectable_label(selected, api.label()).clicked() && !selected {
+                            self.graphics_api = api;
+                            api.save();
+                            ui.close_menu();
+                            restart_application(ui.ctx());
+                        }
+                    }
+                    ui.separator();
+                    ui.label(
+                        egui::RichText::new("Switching restarts RustBox automatically.")
+                            .small()
+                            .weak(),
+                    );
+                },
+            );
 
             ui.menu_button(
                 format!("CHIP-8 Theme: {}", self.chip8_palette.label()),
