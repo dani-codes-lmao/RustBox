@@ -2,6 +2,7 @@ use super::BuiltinRom;
 use rfd::FileDialog;
 use std::fs;
 use std::io::Read;
+use std::path::Path;
 use xz2::read::XzDecoder;
 
 pub struct LoadedRom {
@@ -10,24 +11,47 @@ pub struct LoadedRom {
     pub data: Vec<u8>,
 }
 
-pub fn open_external_rom() -> Option<LoadedRom> {
-    let path = FileDialog::new()
-        .add_filter("All Supported ROMs", &["ch8", "gb", "gbc", "nes"])
-        .add_filter("CHIP-8 ROMs", &["ch8"])
-        .add_filter("Game Boy ROMs", &["gb"])
-        .add_filter("Game Boy Color ROMs", &["gbc"])
-        .add_filter("NES ROMs", &["nes"])
-        .set_title("Load ROM into RustBox")
-        .pick_file()?;
+pub fn is_supported_extension(ext: &str) -> bool {
+    matches!(
+        ext.to_ascii_lowercase().as_str(),
+        "ch8" | "gb" | "gbc" | "nes"
+    )
+}
 
-    let data = fs::read(&path).ok()?;
+pub fn load_from_path(path: &Path) -> Option<LoadedRom> {
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("")
-        .to_lowercase();
+        .to_ascii_lowercase();
 
-    if !matches!(ext.as_str(), "ch8" | "gb" | "gbc" | "nes") {
+    if !is_supported_extension(&ext) {
+        return None;
+    }
+
+    let data = fs::read(path).ok()?;
+    let display_name = path
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_string();
+
+    Some(LoadedRom {
+        ext,
+        display_name,
+        data,
+    })
+}
+
+pub fn load_from_bytes(file_name: &str, data: Vec<u8>) -> Option<LoadedRom> {
+    let path = Path::new(file_name);
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+
+    if !is_supported_extension(&ext) {
         return None;
     }
 
@@ -42,6 +66,19 @@ pub fn open_external_rom() -> Option<LoadedRom> {
         display_name,
         data,
     })
+}
+
+pub fn open_external_rom() -> Option<LoadedRom> {
+    let path = FileDialog::new()
+        .add_filter("All Supported ROMs", &["ch8", "gb", "gbc", "nes"])
+        .add_filter("CHIP-8 ROMs", &["ch8"])
+        .add_filter("Game Boy ROMs", &["gb"])
+        .add_filter("Game Boy Color ROMs", &["gbc"])
+        .add_filter("NES ROMs", &["nes"])
+        .set_title("Load ROM into RustBox")
+        .pick_file()?;
+
+    load_from_path(&path)
 }
 
 pub fn load_builtin(rom: &BuiltinRom) -> LoadedRom {
