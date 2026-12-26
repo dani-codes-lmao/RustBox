@@ -1,5 +1,6 @@
 mod audiocontrols;
 mod controls;
+pub mod display_filter;
 mod emulation;
 mod file_explorer;
 mod fpscap;
@@ -242,7 +243,13 @@ impl eframe::App for RustBoxApp {
             );
         }
 
-        render_viewport(ctx, &self.fullscreen, texture, resolution);
+        render_viewport(
+            ctx,
+            &self.fullscreen,
+            self.settings.display,
+            texture,
+            resolution,
+        );
 
         self.settings
             .render_overlays(ctx, self.rom_loaded, self.runner.game_fps);
