@@ -22,20 +22,40 @@ pub fn create_console(target: ConsoleType, palette: [u32; 4]) -> Box<dyn Console
     console
 }
 
-pub fn publish_snapshot(console: &dyn Console, shared: &SharedState, ctx: &egui::Context) {
+pub fn publish_snapshot(
+    console: &dyn Console,
+    shared: &SharedState,
+    ctx: &egui::Context,
+    force: bool,
+    last_ui_notify: &mut Instant,
+) {
     let resolution = console.resolution();
     let src = console.get_frame_buffer();
+    let mut changed = force;
 
     if let Ok(mut snap) = shared.frame.lock() {
-        snap.core_name = console.name();
-        snap.resolution = resolution;
-        if snap.pixels.len() != src.len() {
+        if snap.core_name != console.name()
+            || snap.resolution != resolution
+            || snap.pixels.len() != src.len()
+        {
+            snap.core_name = console.name();
+            snap.resolution = resolution;
             snap.pixels.resize(src.len(), 0);
+            snap.pixels.copy_from_slice(src);
+            changed = true;
+        } else if snap.pixels.as_slice() != src {
+            snap.pixels.copy_from_slice(src);
+            changed = true;
         }
-        snap.pixels.copy_from_slice(src);
     }
-    shared.generation.fetch_add(1, Ordering::Release);
-    ctx.request_repaint();
+
+    if changed {
+        shared.generation.fetch_add(1, Ordering::Release);
+        if force || last_ui_notify.elapsed() >= Duration::from_millis(16) {
+            *last_ui_notify = Instant::now();
+            ctx.request_repaint();
+        }
+    }
 }
 
 pub fn run_worker(
@@ -50,6 +70,7 @@ pub fn run_worker(
     let mut next_deadline = Instant::now();
     let mut fps_window_start = Instant::now();
     let mut fps_frames: u32 = 0;
+    let mut last_ui_notify = Instant::now() - Duration::from_secs(1);
 
     loop {
         let mut step_once = false;
@@ -64,7 +85,7 @@ pub fn run_worker(
                     fps_window_start = Instant::now();
                     fps_frames = 0;
                     next_deadline = Instant::now();
-                    publish_snapshot(console.as_ref(), &shared, &ctx);
+                    publish_snapshot(console.as_ref(), &shared, &ctx, true, &mut last_ui_notify);
                 }
                 Ok(WorkerCommand::LoadRom {
                     target,
@@ -78,11 +99,11 @@ pub fn run_worker(
                     fps_window_start = Instant::now();
                     fps_frames = 0;
                     next_deadline = Instant::now();
-                    publish_snapshot(console.as_ref(), &shared, &ctx);
+                    publish_snapshot(console.as_ref(), &shared, &ctx, true, &mut last_ui_notify);
                 }
                 Ok(WorkerCommand::SetPalette(palette)) => {
                     console.set_palette(palette);
-                    publish_snapshot(console.as_ref(), &shared, &ctx);
+                    publish_snapshot(console.as_ref(), &shared, &ctx, true, &mut last_ui_notify);
                 }
                 Ok(WorkerCommand::StepOnce) => {
                     step_once = true;
@@ -103,7 +124,7 @@ pub fn run_worker(
             next_deadline = Instant::now();
             fps_window_start = Instant::now();
             fps_frames = 0;
-            thread::sleep(Duration::from_millis(8));
+            thread::sleep(Duration::from_millis(12));
             continue;
         }
 
@@ -128,7 +149,13 @@ pub fn run_worker(
         }
 
         audio.set_beep(console.is_audio_active() && (is_running || step_once));
-        publish_snapshot(console.as_ref(), &shared, &ctx);
+        publish_snapshot(
+            console.as_ref(),
+            &shared,
+            &ctx,
+            step_once,
+            &mut last_ui_notify,
+        );
 
         if step_once {
             next_deadline = Instant::now();
@@ -137,7 +164,7 @@ pub fn run_worker(
 
         fps_frames += speed as u32;
         let elapsed_fps = fps_window_start.elapsed().as_secs_f64();
-        if elapsed_fps >= 0.25 {
+        if elapsed_fps >= 0.35 {
             shared.set_game_fps((fps_frames as f64 / elapsed_fps) as f32);
             fps_window_start = Instant::now();
             fps_frames = 0;
@@ -150,13 +177,13 @@ pub fn run_worker(
             let now = Instant::now();
             if next_deadline > now {
                 let remaining = next_deadline - now;
-                if remaining > Duration::from_millis(2) {
-                    thread::sleep(remaining - Duration::from_millis(1));
+                if remaining > Duration::from_micros(600) {
+                    thread::sleep(remaining - Duration::from_micros(400));
                 }
                 while Instant::now() < next_deadline {
                     std::hint::spin_loop();
                 }
-            } else if now - next_deadline > step_dur * 4 {
+            } else {
                 next_deadline = now;
             }
         } else {
