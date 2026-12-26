@@ -1,3 +1,5 @@
+use crate::state_codec::{StateReader, StateWriter};
+
 pub struct CgbIoState {
     pub bg_palette_ram: [u8; 64],
     pub bgpi: u8,
@@ -27,6 +29,33 @@ impl CgbIoState {
             hdma_blocks: 0,
             hdma_active: false,
         }
+    }
+
+    pub fn write_state(&self, w: &mut StateWriter) {
+        w.write_bytes(&self.bg_palette_ram);
+        w.write_u8(self.bgpi);
+        w.write_bytes(&self.obj_palette_ram);
+        w.write_u8(self.obpi);
+        w.write_bool(self.double_speed);
+        w.write_bool(self.speed_switch_armed);
+        w.write_u16(self.hdma_src);
+        w.write_u16(self.hdma_dst);
+        w.write_u8(self.hdma_blocks);
+        w.write_bool(self.hdma_active);
+    }
+
+    pub fn read_state(&mut self, r: &mut StateReader) -> Option<()> {
+        r.read_bytes_into(&mut self.bg_palette_ram)?;
+        self.bgpi = r.read_u8()?;
+        r.read_bytes_into(&mut self.obj_palette_ram)?;
+        self.obpi = r.read_u8()?;
+        self.double_speed = r.read_bool()?;
+        self.speed_switch_armed = r.read_bool()?;
+        self.hdma_src = r.read_u16()?;
+        self.hdma_dst = r.read_u16()?;
+        self.hdma_blocks = r.read_u8()?;
+        self.hdma_active = r.read_bool()?;
+        Some(())
     }
 
     pub fn reset_on_load(&mut self) {
