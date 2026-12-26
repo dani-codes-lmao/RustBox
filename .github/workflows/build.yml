@@ -12,11 +12,6 @@ permissions:
   contents: write
   actions: read
 
-env:
-  CARGO_TERM_COLOR: always
-  CARGO_INCREMENTAL: "0"
-  RUSTFLAGS: "-C target-feature=+crt-static -C link-args=-static"
-
 jobs:
   build-windows:
     runs-on: ubuntu-latest
@@ -86,28 +81,32 @@ jobs:
           EOF
 
       - name: Build Windows EXE
+        env:
+          RUSTFLAGS: "-C target-feature=+crt-static -C link-args=-static"
+          CARGO_INCREMENTAL: "0"
         run: cargo build --release --target x86_64-pc-windows-gnu
 
       - name: Package Release ZIP
         run: |
           mkdir -p dist/symbols dist/release
 
-          x86_64-w64-mingw32-objcopy --only-keep-debug \
-            target/x86_64-pc-windows-gnu/release/rustbox.exe \
-            dist/symbols/rustbox.dbg
+          cp target/x86_64-pc-windows-gnu/release/rustbox.exe dist/symbols/rustbox.exe
 
-          x86_64-w64-mingw32-objcopy --strip-debug --strip-unneeded \
-            --add-gnu-debuglink=dist/symbols/rustbox.dbg \
-            target/x86_64-pc-windows-gnu/release/rustbox.exe \
-            dist/release/rustbox.exe
+          (
+            cd dist/symbols
+            x86_64-w64-mingw32-objcopy --only-keep-debug rustbox.exe rustbox.dbg
+            x86_64-w64-mingw32-strip --strip-debug --strip-unneeded rustbox.exe
+            x86_64-w64-mingw32-objcopy --add-gnu-debuglink=rustbox.dbg rustbox.exe
+          )
 
-          (cd dist/release && zip -9 -r ../../rustbox-windows.zip .)
+          cp dist/symbols/rustbox.exe dist/release/rustbox.exe
+          (cd dist/release && zip -r ../../rustbox-windows.zip .)
 
       - name: After-Test (Verify Archive & Symbols)
         run: |
           test -s rustbox-windows.zip
           test -s dist/symbols/rustbox.dbg
-          ls -lh rustbox-windows.zip dist/symbols/rustbox.dbg
+          ls -lh rustbox-windows.zip dist/symbols/rustbox.dbg dist/release/rustbox.exe
 
       - name: Upload Private Debug Symbols (.dbg)
         continue-on-error: true
