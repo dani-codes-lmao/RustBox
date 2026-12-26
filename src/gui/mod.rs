@@ -144,26 +144,6 @@ impl eframe::App for RustBoxApp {
             }
         }
 
-        let actively_running = self.rom_loaded && !self.playback.paused;
-        let step_single_frame =
-            self.rom_loaded && self.playback.paused && self.playback.step_requested;
-
-        let (frame, generation) = self.runner.sync_and_pull_frame(
-            ctx,
-            actively_running,
-            step_single_frame,
-            self.playback.speed_multiplier(),
-            self.settings.fps_cap,
-            self.selected_console,
-            &self.settings.controls,
-        );
-
-        let core_name = frame.core_name;
-        let resolution = frame.resolution;
-        let texture = self
-            .screen
-            .texture(ctx, resolution, &frame.pixels, generation);
-
         if !self.fullscreen.active {
             let actions = render_top_bar(
                 ctx,
@@ -193,7 +173,29 @@ impl eframe::App for RustBoxApp {
             if actions.settings_changes.audio_changed {
                 self.settings.audio.apply(&self.audio);
             }
+        }
 
+        let actively_running = self.rom_loaded && !self.playback.paused;
+        let step_single_frame =
+            self.rom_loaded && self.playback.paused && self.playback.step_requested;
+
+        let (frame, generation) = self.runner.sync_and_pull_frame(
+            ctx,
+            actively_running,
+            step_single_frame,
+            self.playback.speed_multiplier(),
+            self.settings.fps_cap,
+            self.selected_console,
+            &self.settings.controls,
+        );
+
+        let core_name = frame.core_name;
+        let resolution = frame.resolution;
+        let texture = self
+            .screen
+            .texture(ctx, resolution, &frame.pixels, generation);
+
+        if !self.fullscreen.active {
             render_status_bar(
                 ctx,
                 core_name,
