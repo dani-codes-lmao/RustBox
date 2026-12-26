@@ -10,6 +10,7 @@ mod resource_monitor;
 mod restart;
 mod screen_dirty;
 mod settings;
+pub mod vsync;
 
 use crate::audio::AudioOut;
 use crate::consoles::roms::load::LoadedRom;
