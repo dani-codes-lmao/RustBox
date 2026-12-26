@@ -96,7 +96,7 @@ impl ScaleFactor {
     pub fn label(&self) -> &'static str {
         match self {
             ScaleFactor::Auto => "Auto (Fit Window)",
-            ScaleFactor::X1 => "1x Native",
+            ScaleFactor::X1 => "1x",
             ScaleFactor::X2 => "2x",
             ScaleFactor::X3 => "3x",
             ScaleFactor::X4 => "4x",
@@ -117,15 +117,15 @@ impl ScaleFactor {
         }
     }
 
-    pub fn multiplier(&self) -> Option<f32> {
+    pub fn multiplier(&self) -> Option<usize> {
         match self {
             ScaleFactor::Auto => None,
-            ScaleFactor::X1 => Some(1.0),
-            ScaleFactor::X2 => Some(2.0),
-            ScaleFactor::X3 => Some(3.0),
-            ScaleFactor::X4 => Some(4.0),
-            ScaleFactor::X5 => Some(5.0),
-            ScaleFactor::X6 => Some(6.0),
+            ScaleFactor::X1 => Some(1),
+            ScaleFactor::X2 => Some(2),
+            ScaleFactor::X3 => Some(3),
+            ScaleFactor::X4 => Some(4),
+            ScaleFactor::X5 => Some(5),
+            ScaleFactor::X6 => Some(6),
         }
     }
 }
@@ -148,25 +148,19 @@ impl Default for DisplayOptions {
 }
 
 impl DisplayOptions {
-    pub fn compute_display_size(
+    pub fn compute_canvas_size(
         &self,
         available: egui::Vec2,
         resolution: (usize, usize),
     ) -> egui::Vec2 {
         let width = resolution.0.max(1) as f32;
         let height = resolution.1.max(1) as f32;
-        let avail_w = available.x.max(width);
-        let avail_h = available.y.max(height);
+        let avail_w = available.x.max(1.0);
+        let avail_h = available.y.max(1.0);
 
-        let max_int_scale = (avail_w / width).floor().min((avail_h / height).floor()).max(1.0);
-
-        if let Some(requested) = self.scale_factor.multiplier() {
-            let clamped = requested.min(max_int_scale).max(1.0);
-            return egui::vec2(width * clamped, height * clamped);
-        }
-
-        if self.integer_scaling {
-            egui::vec2(width * max_int_scale, height * max_int_scale)
+        if self.integer_scaling && self.scale_factor == ScaleFactor::Auto {
+            let max_scale = (avail_w / width).floor().min((avail_h / height).floor()).max(1.0);
+            egui::vec2(width * max_scale, height * max_scale)
         } else {
             let aspect = width / height;
             let mut display_w = avail_w;
@@ -179,29 +173,34 @@ impl DisplayOptions {
         }
     }
 
+    pub fn effective_density(
+        &self,
+        canvas_size: egui::Vec2,
+        resolution: (usize, usize),
+    ) -> usize {
+        if let Some(mult) = self.scale_factor.multiplier() {
+            return mult;
+        }
+        let base_w = resolution.0.max(1) as f32;
+        (canvas_size.x / base_w).round().max(1.0) as usize
+    }
+
     pub fn format_scaled_resolution(
         &self,
-        available: egui::Vec2,
+        canvas_size: egui::Vec2,
         resolution: (usize, usize),
     ) -> String {
-        let size = self.compute_display_size(available, resolution);
-        let out_w = size.x.round() as usize;
-        let out_h = size.y.round() as usize;
-        let base_w = resolution.0.max(1) as f32;
-        let scale = size.x / base_w;
-
-        if (scale - scale.round()).abs() < 0.01 {
-            format!("{}x{} ({}x)", out_w, out_h, scale.round() as usize)
-        } else {
-            format!("{}x{} ({:.2}x)", out_w, out_h, scale)
-        }
+        let mult = self.effective_density(canvas_size, resolution);
+        let out_w = resolution.0.saturating_mul(mult);
+        let out_h = resolution.1.saturating_mul(mult);
+        format!("{}x{} ({}x)", out_w, out_h, mult)
     }
 
     pub fn render_menu_items(&mut self, ui: &mut egui::Ui) -> bool {
         let mut changed = false;
 
         ui.menu_button(
-            format!("Display Scale: {}", self.scale_factor.short_label()),
+            format!("Pixel Density: {}", self.scale_factor.short_label()),
 
             |ui| {
                 for scale in ScaleFactor::ALL {
@@ -220,7 +219,7 @@ impl DisplayOptions {
         ui.add_enabled_ui(self.scale_factor == ScaleFactor::Auto, |ui| {
             if ui
                 .checkbox(&mut self.integer_scaling, "Integer Scaling")
-                .on_hover_text("Scale Auto fit by exact whole-number multiples")
+                .on_hover_text("Snap Auto canvas size to exact whole-number multiples")
                 .changed()
             {
                 changed = true;
