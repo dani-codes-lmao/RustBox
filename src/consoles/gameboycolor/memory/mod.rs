@@ -1,23 +1,26 @@
 mod cgb_io;
+mod dma;
+mod sram;
 
 use crate::consoles::gameboy::apu::Apu;
 use crate::consoles::gameboy::timer::Timer;
 use cgb_io::CgbIoState;
 
 pub struct CgbMemoryBus {
-    rom: Vec<u8>,
+    pub(super) rom: Vec<u8>,
     rom_bank: usize,
     ram_bank: usize,
     ram_enabled: bool,
 
     pub cgb_mode: bool,
-    pub vram: [[u8; 0x2000]; 2], // 2x 8KB VRAM banks (VBK @ 0xFF4F)
+    pub vram: [[u8; 0x2000]; 2],
     pub vbk: usize,
-    wram: [[u8; 0x1000]; 8],     // 8x 4KB WRAM banks (SVBK @ 0xFF70)
+    wram: [[u8; 0x1000]; 8],
     svbk: usize,
-    eram: [[u8; 0x2000]; 16],    // Up to 128KB Cartridge RAM
+    pub(super) eram: [[u8; 0x2000]; 16],
+    pub eram_dirty: bool,
 
-    oam: [u8; 0xA0],
+    pub(super) oam: [u8; 0xA0],
     pub io: [u8; 0x80],
     hram: [u8; 0x7F],
     pub ie: u8,
@@ -31,10 +34,10 @@ pub struct CgbMemoryBus {
 impl CgbMemoryBus {
     pub fn new() -> Self {
         let mut io = [0; 0x80];
-        io[0x40] = 0x91; // LCDC
-        io[0x47] = 0xFC; // BGP
-        io[0x48] = 0xFF; // OBP0
-        io[0x49] = 0xFF; // OBP1
+        io[0x40] = 0x91;
+        io[0x47] = 0xFC;
+        io[0x48] = 0xFF;
+        io[0x49] = 0xFF;
 
         Self {
             rom: vec![0; 0x8000],
@@ -47,6 +50,7 @@ impl CgbMemoryBus {
             wram: [[0; 0x1000]; 8],
             svbk: 1,
             eram: [[0; 0x2000]; 16],
+            eram_dirty: false,
             oam: [0; 0xA0],
             io,
             hram: [0; 0x7F],
@@ -65,6 +69,10 @@ impl CgbMemoryBus {
         self.ram_enabled = false;
         self.vbk = 0;
         self.svbk = 1;
+        for bank in &mut self.eram {
+            bank.fill(0);
+        }
+        self.eram_dirty = false;
         self.cgb.reset_on_load();
 
         let cgb_flag = self.rom.get(0x0143).copied().unwrap_or(0);
@@ -79,46 +87,37 @@ impl CgbMemoryBus {
         self.cgb.perform_speed_switch()
     }
 
-    pub fn step_hdma_hblank(&mut self) {
-        if !self.cgb.hdma_active {
-            return;
-        }
-        self.copy_dma_block();
-        if self.cgb.hdma_blocks == 0 {
-            self.cgb.hdma_active = false;
-            self.io[0x55] = 0xFF;
-        } else {
-            self.cgb.hdma_blocks -= 1;
-            self.io[0x55] = self.cgb.hdma_blocks;
-        }
-    }
-
-    fn copy_dma_block(&mut self) {
-        let bank = self.vbk & 1;
-        for i in 0..0x10u16 {
-            let byte = self.read_byte(self.cgb.hdma_src.wrapping_add(i));
-            let dst_idx = ((self.cgb.hdma_dst.wrapping_add(i)) & 0x1FFF) as usize;
-            self.vram[bank][dst_idx] = byte;
-        }
-        self.cgb.hdma_src = self.cgb.hdma_src.wrapping_add(0x10);
-        self.cgb.hdma_dst = 0x8000 | ((self.cgb.hdma_dst.wrapping_add(0x10)) & 0x1FFF);
-    }
-
     fn read_joypad(&self) -> u8 {
         let select = self.io[0x00];
         let mut res = 0xCF | (select & 0x30);
 
         if (select & 0x10) == 0 {
-            if self.keys[9] { res &= !0x01; } // Right (D)
-            if self.keys[7] { res &= !0x02; } // Left (A)
-            if self.keys[5] { res &= !0x04; } // Up (W)
-            if self.keys[8] { res &= !0x08; } // Down (S)
+            if self.keys[9] {
+                res &= !0x01;
+            }
+            if self.keys[7] {
+                res &= !0x02;
+            }
+            if self.keys[5] {
+                res &= !0x04;
+            }
+            if self.keys[8] {
+                res &= !0x08;
+            }
         }
         if (select & 0x20) == 0 {
-            if self.keys[0] { res &= !0x01; }  // A (X)
-            if self.keys[10] { res &= !0x02; } // B (Z)
-            if self.keys[14] { res &= !0x04; } // Select (F)
-            if self.keys[13] { res &= !0x08; } // Start (R)
+            if self.keys[0] {
+                res &= !0x01;
+            }
+            if self.keys[10] {
+                res &= !0x02;
+            }
+            if self.keys[14] {
+                res &= !0x04;
+            }
+            if self.keys[13] {
+                res &= !0x08;
+            }
         }
         res
     }
@@ -189,7 +188,12 @@ impl CgbMemoryBus {
             0x8000..=0x9FFF => self.vram[self.vbk & 1][(addr - 0x8000) as usize] = val,
             0xA000..=0xBFFF => {
                 if self.ram_enabled {
-                    self.eram[self.ram_bank & 0x0F][(addr - 0xA000) as usize] = val;
+                    let bank = self.ram_bank & 0x0F;
+                    let idx = (addr - 0xA000) as usize;
+                    if self.eram[bank][idx] != val {
+                        self.eram[bank][idx] = val;
+                        self.eram_dirty = true;
+                    }
                 }
             }
             0xC000..=0xCFFF => self.wram[0][(addr - 0xC000) as usize] = val,
@@ -203,14 +207,7 @@ impl CgbMemoryBus {
             0xFF06 => self.timer.tma = val,
             0xFF07 => self.timer.tac = val & 0x07,
             0xFF10..=0xFF3F => self.apu.write_byte(addr, val),
-            0xFF46 => {
-                let src_base = (val as u16) << 8;
-                for i in 0..0xA0u16 {
-                    let byte = self.read_byte(src_base + i);
-                    self.oam[i as usize] = byte;
-                }
-                self.io[0x46] = val;
-            }
+            0xFF46 => self.trigger_oam_dma(val),
             0xFF4D => self.cgb.write_key1(val),
             0xFF4F => self.vbk = (val & 0x01) as usize,
             0xFF51 => self.cgb.hdma_src = (self.cgb.hdma_src & 0x00FF) | ((val as u16) << 8),
@@ -220,24 +217,7 @@ impl CgbMemoryBus {
                     0x8000 | (self.cgb.hdma_dst & 0x00FF) | (((val & 0x1F) as u16) << 8)
             }
             0xFF54 => self.cgb.hdma_dst = (self.cgb.hdma_dst & 0xFF00) | ((val & 0xF0) as u16),
-            0xFF55 => {
-                let blocks = (val & 0x7F) + 1;
-                if (val & 0x80) == 0 {
-                    if self.cgb.hdma_active {
-                        self.cgb.hdma_active = false;
-                        self.io[0x55] = val | 0x80;
-                    } else {
-                        for _ in 0..blocks {
-                            self.copy_dma_block();
-                        }
-                        self.io[0x55] = 0xFF;
-                    }
-                } else {
-                    self.cgb.hdma_blocks = val & 0x7F;
-                    self.cgb.hdma_active = true;
-                    self.io[0x55] = self.cgb.hdma_blocks;
-                }
-            }
+            0xFF55 => self.write_hdma5(val),
             0xFF68 => self.cgb.write_bgpi(val),
             0xFF69 => self.cgb.write_bgpd(val),
             0xFF6A => self.cgb.write_obpi(val),
