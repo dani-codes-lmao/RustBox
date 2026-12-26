@@ -1,15 +1,16 @@
-use super::steps::{current_step_status, TOTAL_BOOT_STEPS};
+use super::steps::current_step_status;
 use super::widgets::{draw_progress_bar, draw_step_checklist};
 use eframe::egui;
 
 pub fn render_loading_screen(
     ctx: &egui::Context,
     step: usize,
+    percent: u32,
     elapsed_secs: f32,
     slow_mo: bool,
 ) {
-    let progress = (step as f32 / TOTAL_BOOT_STEPS as f32).clamp(0.0_f32, 1.0_f32);
-    let percent = (progress * 100.0_f32).round() as u32;
+    let clamped_percent = percent.min(100);
+    let progress = clamped_percent as f32 / 100.0_f32;
 
     let backdrop = egui::LayerId::new(
         egui::Order::Foreground,
@@ -65,7 +66,7 @@ pub fn render_loading_screen(
                     ui.add_space(8.0_f32);
 
                     ui.label(
-                        egui::RichText::new(format!("{}%", percent))
+                        egui::RichText::new(format!("{}%", clamped_percent))
                             .size(22.0_f32)
                             .strong()
                             .color(egui::Color32::from_rgb(100, 220, 155)),
@@ -93,5 +94,3 @@ pub fn render_loading_screen(
             });
         });
 }
-
-
