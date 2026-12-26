@@ -6,7 +6,7 @@ mod core;
 mod gui;
 
 use eframe::egui;
-use eframe::egui_wgpu::{wgpu, WgpuConfiguration};
+use eframe::egui_wgpu::{wgpu, SurfaceErrorAction, WgpuConfiguration};
 use gui::RustBoxApp;
 use std::sync::Arc;
 
@@ -20,12 +20,22 @@ fn build_wgpu_config() -> WgpuConfiguration {
             } else {
                 wgpu::Limits::downlevel_defaults()
             };
+            let mut limits = base_limits.using_resolution(adapter.limits());
+            limits.max_texture_dimension_2d = limits.max_texture_dimension_2d.min(4096);
+            limits.max_buffer_size = limits.max_buffer_size.min(64 * 1024 * 1024);
+
             wgpu::DeviceDescriptor {
-                label: Some("rustbox_vulkan_device"),
+                label: Some("rustbox_device"),
                 required_features: wgpu::Features::empty(),
-                required_limits: base_limits,
+                required_limits: limits,
                 memory_hints: wgpu::MemoryHints::MemoryUsage,
             }
+        }),
+        on_surface_error: Arc::new(|err| match err {
+            wgpu::SurfaceError::Outdated | wgpu::SurfaceError::Lost => {
+                SurfaceErrorAction::RecreateSurface
+            }
+            _ => SurfaceErrorAction::SkipFrame,
         }),
         ..Default::default()
     }
