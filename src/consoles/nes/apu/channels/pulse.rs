@@ -1,9 +1,10 @@
 use super::LENGTH_TABLE;
 
-const DUTY_TABLE: [[u8; 8]; 4] = [,
- ,
- ,
- ,
+const DUTY_TABLE: [u8; 32] = [
+    0, 1, 0, 0, 0, 0, 0, 0,
+    0, 1, 1, 0, 0, 0, 0, 0,
+    0, 1, 1, 1, 1, 0, 0, 0,
+    1, 0, 0, 1, 1, 1, 1, 1,
 ];
 
 pub struct PulseChannel {
@@ -146,7 +147,8 @@ impl PulseChannel {
         if self.timer_period < 8 || self.sweep_target_period() > 0x07FF {
             return 0;
         }
-        if DUTY_TABLE[self.duty as usize][self.duty_step as usize] == 0 {
+        let duty_idx = ((self.duty & 0x03) as usize) * 8 + ((self.duty_step & 0x07) as usize);
+        if DUTY_TABLE[duty_idx] == 0 {
             return 0;
         }
         if self.constant_volume {
