@@ -4,13 +4,11 @@ use sysinfo::{Pid, ProcessesToUpdate, System};
 
 #[derive(Clone, Copy, Default)]
 pub struct ResourceSnapshot {
-    // RustBox process usage
     pub app_cpu_pct: f32,
     pub app_gpu_pct: f32,
     pub app_ram_mb: f32,
     pub app_disk_mb_s: f32,
 
-    // Total system usage
     pub sys_cpu_pct: f32,
     pub sys_gpu_pct: f32,
     pub sys_ram_used_gb: f32,
@@ -34,7 +32,7 @@ impl ResourceSampler {
         let mut sys = System::new();
         sys.refresh_cpu_usage();
         sys.refresh_memory();
-        sys.refresh_processes(ProcessesToUpdate::All, true);
+        sys.refresh_processes(ProcessesToUpdate::Some(&[pid]), true);
 
         Self {
             sys,
@@ -48,14 +46,14 @@ impl ResourceSampler {
     pub fn update_if_due(&mut self) {
         let now = Instant::now();
         let elapsed = now.duration_since(self.last_sample).as_secs_f32();
-        if elapsed < 0.6 {
+        if elapsed < 1.0 {
             return;
         }
         self.last_sample = now;
 
         self.sys.refresh_cpu_usage();
         self.sys.refresh_memory();
-        self.sys.refresh_processes(ProcessesToUpdate::All, true);
+        self.sys.refresh_processes(ProcessesToUpdate::Some(&[self.pid]), true);
 
         let num_cpus = self.sys.cpus().len().max(1) as f32;
         let sys_cpu_pct = self.sys.global_cpu_usage().clamp(0.0, 100.0);
@@ -69,18 +67,6 @@ impl ResourceSampler {
         } else {
             0.0
         };
-
-        let total_sys_disk_bytes: u64 = self
-            .sys
-            .processes()
-            .values()
-            .map(|p| {
-                let du = p.disk_usage();
-                du.read_bytes + du.written_bytes
-            })
-            .sum();
-        let sys_disk_mb_s =
-            (total_sys_disk_bytes as f32) / (1024.0 * 1024.0 * elapsed.max(0.01));
 
         let (app_cpu_pct, app_ram_mb, app_disk_mb_s) =
             if let Some(proc_info) = self.sys.process(self.pid) {
@@ -106,7 +92,7 @@ impl ResourceSampler {
             sys_ram_used_gb,
             sys_ram_total_gb,
             sys_ram_pct,
-            sys_disk_mb_s,
+            sys_disk_mb_s: app_disk_mb_s,
         };
     }
 }
