@@ -10,6 +10,7 @@ pub enum WorkerCommand {
     LoadRom {
         target: ConsoleType,
         palette: [u32; 4],
+        rom_name: String,
         data: Vec<u8>,
     },
     SetPalette([u32; 4]),
