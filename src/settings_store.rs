@@ -7,6 +7,8 @@ pub const SETTINGS_FILE_NAME: &str = "settings.json";
 pub struct StoredSettings {
     pub graphics_api: String,
     pub vsync: bool,
+    pub integer_scaling: bool,
+    pub screen_filter: String,
     pub show_fps: bool,
     pub monitor_enabled: bool,
     pub monitor_mode: String,
@@ -24,6 +26,8 @@ impl Default for StoredSettings {
         Self {
             graphics_api: "auto".to_string(),
             vsync: true,
+            integer_scaling: false,
+            screen_filter: "none".to_string(),
             show_fps: false,
             monitor_enabled: false,
             monitor_mode: "builtin".to_string(),
@@ -95,6 +99,12 @@ impl StoredSettings {
         if let Some(v) = extract_bool(&raw, "vsync") {
             out.vsync = v;
         }
+        if let Some(v) = extract_bool(&raw, "integer_scaling") {
+            out.integer_scaling = v;
+        }
+        if let Some(v) = extract_str(&raw, "screen_filter") {
+            out.screen_filter = v;
+        }
         if let Some(v) = extract_bool(&raw, "show_fps") {
             out.show_fps = v;
         }
@@ -147,6 +157,14 @@ impl StoredSettings {
             escape_json(&self.graphics_api)
         ));
         json.push_str(&format!("  \"vsync\": {},\n", self.vsync));
+        json.push_str(&format!(
+            "  \"integer_scaling\": {},\n",
+            self.integer_scaling
+        ));
+        json.push_str(&format!(
+            "  \"screen_filter\": \"{}\",\n",
+            escape_json(&self.screen_filter)
+        ));
         json.push_str(&format!("  \"show_fps\": {},\n", self.show_fps));
         json.push_str(&format!(
             "  \"monitor_enabled\": {},\n",
