@@ -1,6 +1,7 @@
 mod audiocontrols;
 mod controls;
 pub mod display_filter;
+mod drag_drop;
 mod emulation;
 mod file_explorer;
 mod fpscap;
@@ -17,6 +18,7 @@ pub mod vsync;
 use crate::audio::AudioOut;
 use crate::consoles::roms::load::LoadedRom;
 use crate::save_files::{ensure_saves_dir, state_slot_exists};
+use drag_drop::handle_drag_and_drop;
 use eframe::egui;
 use emulation::EmulationRunner;
 use file_explorer::RomExplorer;
@@ -74,7 +76,7 @@ impl RustBoxApp {
             rom_name: "No ROM Loaded".to_string(),
             last_rom_data: None,
             settings,
-            last_viewport_size: egui::vec2(640.0, 576.0),
+            last_viewport_size: egui::vec2(640.0_f32, 576.0_f32),
         }
     }
 
@@ -261,6 +263,10 @@ impl eframe::App for RustBoxApp {
 
         self.settings
             .render_overlays(ctx, self.rom_loaded, self.runner.game_fps);
+
+        if let Some(dropped_rom) = handle_drag_and_drop(ctx) {
+            self.apply_loaded_rom(dropped_rom);
+        }
 
         let target_step = self
             .settings
