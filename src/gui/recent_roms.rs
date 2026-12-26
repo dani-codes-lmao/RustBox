@@ -14,7 +14,12 @@ impl RecentRoms {
         let mut store = Self {
             entries: Vec::new(),
         };
-        store.load_from_disk();
+        let path = Self::storage_path();
+        if path.exists() {
+            store.load_from_disk();
+        } else {
+            store.save_to_disk();
+        }
         store
     }
 
@@ -98,10 +103,10 @@ impl RecentRoms {
     fn storage_path() -> PathBuf {
         if let Ok(exe_path) = std::env::current_exe() {
             if let Some(dir) = exe_path.parent() {
-                return dir.join("recent_roms.txt");
+                return dir.join("recent_games.json");
             }
         }
-        PathBuf::from("recent_roms.txt")
+        PathBuf::from("recent_games.json")
     }
 
     fn load_from_disk(&mut self) {
@@ -112,8 +117,8 @@ impl RecentRoms {
         let mut loaded = Vec::new();
         let mut pruned = false;
 
-        for line in content.lines() {
-            let trimmed = line.trim();
+        for raw_path in parse_json_string_array(&content) {
+            let trimmed = raw_path.trim();
             if trimmed.is_empty() {
                 continue;
             }
@@ -136,11 +141,82 @@ impl RecentRoms {
     }
 
     fn save_to_disk(&self) {
-        let mut out = String::new();
-        for path in &self.entries {
-            out.push_str(&path.to_string_lossy());
-            out.push('\n');
+        let mut out = String::from("{\n  \"recent_games\": [");
+        for (idx, path) in self.entries.iter().enumerate() {
+            if idx == 0 {
+                out.push('\n');
+            } else {
+                out.push_str(",\n");
+            }
+            out.push_str("    \"");
+            out.push_str(&escape_json_str(&path.to_string_lossy()));
+            out.push('"');
         }
+        if !self.entries.is_empty() {
+            out.push_str("\n  ");
+        }
+        out.push_str("]\n}\n");
         let _ = fs::write(Self::storage_path(), out);
     }
+}
+
+fn escape_json_str(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn parse_json_string_array(json: &str) -> Vec<String> {
+    let Some(start) = json.find('[') else {
+        return Vec::new();
+    };
+    let Some(end) = json[start..].rfind(']') else {
+        return Vec::new();
+    };
+    let inner = &json[start + 1..start + end];
+
+    let mut items = Vec::new();
+    let mut current = String::new();
+    let mut in_string = false;
+    let mut escaped = false;
+
+    for ch in inner.chars() {
+        if !in_string {
+            if ch == '"' {
+                in_string = true;
+                current.clear();
+            }
+            continue;
+        }
+
+        if escaped {
+            match ch {
+                '\\' => current.push('\\'),
+                '"' => current.push('"'),
+                'n' => current.push('\n'),
+                'r' => current.push('\r'),
+                't' => current.push('\t'),
+                other => current.push(other),
+            }
+            escaped = false;
+        } else if ch == '\\' {
+            escaped = true;
+        } else if ch == '"' {
+            in_string = false;
+            items.push(current.clone());
+        } else {
+            current.push(ch);
+        }
+    }
+
+    items
 }
