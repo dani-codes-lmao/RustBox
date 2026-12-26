@@ -48,6 +48,7 @@ pub struct RustBoxApp {
     rom_name: String,
     last_rom_data: Option<Vec<u8>>,
     settings: Settings,
+    last_viewport_size: egui::Vec2,
 }
 
 impl RustBoxApp {
@@ -72,6 +73,7 @@ impl RustBoxApp {
             rom_name: "No ROM Loaded".to_string(),
             last_rom_data: None,
             settings,
+            last_viewport_size: egui::vec2(640.0, 576.0),
         }
     }
 
@@ -237,13 +239,15 @@ impl eframe::App for RustBoxApp {
                 core_name,
                 &self.rom_name,
                 resolution,
+                self.last_viewport_size,
+                self.settings.display,
                 self.rom_loaded,
                 &self.playback,
                 &mut self.save_states,
             );
         }
 
-        render_viewport(
+        self.last_viewport_size = render_viewport(
             ctx,
             &self.fullscreen,
             self.settings.display,
