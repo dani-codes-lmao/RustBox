@@ -94,6 +94,13 @@ pub fn render_top_bar(
                 actions.switch_console = Some(ConsoleType::GameBoyColor);
             }
 
+            if ui
+                .selectable_label(selected_console == ConsoleType::Nes, "NES")
+                .clicked()
+            {
+                actions.switch_console = Some(ConsoleType::Nes);
+            }
+
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 actions.settings_changes = settings.render_menu(ui);
             });
