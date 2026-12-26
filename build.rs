@@ -116,7 +116,7 @@ fn main() {
         }
     });
 
-    let mut generated = String::from("pub const BUILTIN_ROMS: &[BuiltinRom] = &[\n");
+    let mut generated = String::from("pub static BUILTIN_ROMS: &[BuiltinRom] = &[\n");
     for (idx, (entry, raw_size)) in entries.iter().zip(raw_sizes.iter()).enumerate() {
         generated.push_str(&format!(
             "    BuiltinRom {{ ext: \"{}\", folder: \"{}\", title: \"{}\", raw_size: {}, data: include_bytes!(concat!(env!(\"OUT_DIR\"), \"/compressed_roms/rom_{}.xz\")) }},\n",
