@@ -39,6 +39,10 @@ pub fn saves_dir() -> PathBuf {
     PathBuf::from("saves")
 }
 
+pub fn ensure_saves_dir() {
+    let _ = fs::create_dir_all(saves_dir());
+}
+
 pub fn sanitize_rom_stem(display_name: &str) -> String {
     let stem = display_name
         .rsplit_once('.')
@@ -65,6 +69,31 @@ pub fn save_path_for(display_name: &str) -> PathBuf {
     saves_dir().join(format!("{}.sav", sanitize_rom_stem(display_name)))
 }
 
+pub fn state_path_for(display_name: &str, slot: u8) -> PathBuf {
+    let clamped_slot = slot.clamp(1, 3);
+    saves_dir().join(format!(
+        "{}.slot{}.state",
+        sanitize_rom_stem(display_name),
+        clamped_slot
+    ))
+}
+
+pub fn state_exists(display_name: &str, slot: u8) -> bool {
+    state_path_for(display_name, slot).is_file()
+}
+
+pub fn read_state_file(display_name: &str, slot: u8) -> Option<Vec<u8>> {
+    fs::read(state_path_for(display_name, slot)).ok()
+}
+
+pub fn write_state_file(display_name: &str, slot: u8, data: &[u8]) -> bool {
+    if data.is_empty() {
+        return false;
+    }
+    ensure_saves_dir();
+    fs::write(state_path_for(display_name, slot), data).is_ok()
+}
+
 pub fn read_save_file(display_name: &str) -> Option<Vec<u8>> {
     fs::read(save_path_for(display_name)).ok()
 }
@@ -73,8 +102,6 @@ pub fn write_save_file(display_name: &str, data: &[u8]) {
     if data.is_empty() {
         return;
     }
-    let dir = saves_dir();
-    if fs::create_dir_all(&dir).is_ok() {
-        let _ = fs::write(save_path_for(display_name), data);
-    }
+    ensure_saves_dir();
+    let _ = fs::write(save_path_for(display_name), data);
 }
