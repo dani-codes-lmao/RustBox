@@ -12,6 +12,11 @@ permissions:
   contents: write
   actions: read
 
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  RUSTFLAGS: "-C target-feature=+crt-static -C link-args=-static"
+
 jobs:
   build-windows:
     runs-on: ubuntu-latest
@@ -23,43 +28,57 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Install MinGW cross-compiler & zip
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends gcc-mingw-w64-x86-64 zip
+      - name: Install MinGW cross-compiler & zip (cached)
+        uses: awalsh128/cache-apt-pkgs-action@v1
+        with:
+          packages: gcc-mingw-w64-x86-64 zip
+          version: 1.0
 
       - name: Install Rust toolchain with Windows target
         uses: dtolnay/rust-toolchain@stable
         with:
+          profile: minimal
           targets: x86_64-pc-windows-gnu
 
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
         with:
+          shared-key: "rustbox-win-gnu"
           cache-all-crates: true
+          cache-on-failure: true
 
-      # 1. MEASURE ROM COMPRESSION STATS FOR BUILD LOG
+      # 1. MEASURE ROM COMPRESSION STATS FOR BUILD LOG (PARALLEL)
       - name: Measure ROM Compression
         run: |
           python3 - << 'EOF'
           import os, lzma
+          from concurrent.futures import ThreadPoolExecutor
 
-          raw_total = 0
-          comp_total = 0
-          counts = {"gb": 0, "gbc": 0, "ch8": 0}
-
+          rom_paths = []
           for root, _, files in os.walk("src/consoles"):
               if "/roms" not in root.replace("\\", "/"):
                   continue
               for f in files:
                   ext = os.path.splitext(f)[1].lstrip(".").lower()
-                  if ext in counts:
-                      path = os.path.join(root, f)
-                      data = open(path, "rb").read()
-                      comp = lzma.compress(data, preset=6)
-                      raw_total += len(data)
-                      comp_total += len(comp)
-                      counts[ext] += 1
+                  if ext in ("gb", "gbc", "ch8"):
+                      rom_paths.append((ext, os.path.join(root, f)))
+
+          def measure_one(item):
+              ext, path = item
+              with open(path, "rb") as fh:
+                  data = fh.read()
+              comp = lzma.compress(data, preset=6)
+              return ext, len(data), len(comp)
+
+          raw_total = 0
+          comp_total = 0
+          counts = {"gb": 0, "gbc": 0, "ch8": 0}
+
+          with ThreadPoolExecutor() as pool:
+              for ext, raw_len, comp_len in pool.map(measure_one, rom_paths):
+                  raw_total += raw_len
+                  comp_total += comp_len
+                  counts[ext] += 1
 
           total_files = sum(counts.values())
           raw_mb = raw_total / (1024 * 1024)
@@ -71,9 +90,6 @@ jobs:
 
       # 2. BUILD: Single release pass
       - name: Build Windows EXE
-        env:
-          RUSTFLAGS: "-C target-feature=+crt-static -C link-args=-static"
-          CARGO_INCREMENTAL: "0"
         run: cargo build --release --target x86_64-pc-windows-gnu
 
       # 3. EXTRACT PRIVATE DEBUG SYMBOLS & PACKAGE SINGLE ZIP
@@ -81,17 +97,16 @@ jobs:
         run: |
           mkdir -p dist/symbols dist/release
 
-          cp target/x86_64-pc-windows-gnu/release/rustbox.exe dist/symbols/rustbox.exe
+          x86_64-w64-mingw32-objcopy --only-keep-debug \
+            target/x86_64-pc-windows-gnu/release/rustbox.exe \
+            dist/symbols/rustbox.dbg
 
-          (
-            cd dist/symbols
-            x86_64-w64-mingw32-objcopy --only-keep-debug rustbox.exe rustbox.dbg
-            x86_64-w64-mingw32-strip --strip-debug --strip-unneeded rustbox.exe
-            x86_64-w64-mingw32-objcopy --add-gnu-debuglink=rustbox.dbg rustbox.exe
-          )
+          x86_64-w64-mingw32-objcopy --strip-debug --strip-unneeded \
+            --add-gnu-debuglink=dist/symbols/rustbox.dbg \
+            target/x86_64-pc-windows-gnu/release/rustbox.exe \
+            dist/release/rustbox.exe
 
-          cp dist/symbols/rustbox.exe dist/release/
-          (cd dist/release && zip -r ../../rustbox-windows.zip .)
+          (cd dist/release && zip -9 -r ../../rustbox-windows.zip .)
 
       # 4. AFTER-TEST: Verify ZIP and debug symbols
       - name: After-Test (Verify Archive & Symbols)
