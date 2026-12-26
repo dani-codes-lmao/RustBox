@@ -60,6 +60,7 @@ fn main() {
         ("src/consoles/gameboy/roms", "gb"),
         ("src/consoles/gameboycolor/roms", "gbc"),
         ("src/consoles/chip8/roms", "ch8"),
+        ("src/consoles/nes/roms", "nes"),
     ];
 
     for (dir, _) in &roots {
@@ -103,8 +104,6 @@ fn main() {
                     let raw = fs::read(&entry.src_path).expect("Failed to read ROM");
                     *raw_size_out = raw.len();
 
-                    // Preset 6 uses an 8MB dictionary (larger than any GB/GBC/CH8 ROM)
-                    // with identical compression ratio to preset 9 at ~4x the speed.
                     let mut encoder = XzEncoder::new(Vec::with_capacity(raw.len() / 2), 6);
                     encoder.write_all(&raw).expect("XZ compress failed");
                     let compressed = encoder.finish().expect("XZ finish failed");
