@@ -1,9 +1,11 @@
 use super::audiocontrols::AudioControls;
+use super::controls::storage::key_to_str;
 use super::controls::{render_controls_window, ControlConfig};
 use super::fpscap::{render_fps_hud, FpsCap};
-use super::resource_monitor::ResourceMonitor;
+use super::resource_monitor::{MonitorMode, ResourceMonitor};
 use super::restart::restart_application;
 use crate::graphics_api::GraphicsApi;
+use crate::settings_store::StoredSettings;
 use eframe::egui;
 
 #[derive(PartialEq, Clone, Copy)]
@@ -15,6 +17,24 @@ pub enum GbPalette {
 }
 
 impl GbPalette {
+    pub fn id(&self) -> &'static str {
+        match self {
+            GbPalette::ClassicGreen => "classic_green",
+            GbPalette::PocketGray => "pocket_gray",
+            GbPalette::CrispBW => "crisp_bw",
+            GbPalette::AmberCrt => "amber_crt",
+        }
+    }
+
+    pub fn from_id(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "pocket_gray" => GbPalette::PocketGray,
+            "crisp_bw" => GbPalette::CrispBW,
+            "amber_crt" => GbPalette::AmberCrt,
+            _ => GbPalette::ClassicGreen,
+        }
+    }
+
     pub fn label(&self) -> &'static str {
         match self {
             GbPalette::ClassicGreen => "Classic Green (DMG)",
@@ -43,6 +63,24 @@ pub enum Chip8Palette {
 }
 
 impl Chip8Palette {
+    pub fn id(&self) -> &'static str {
+        match self {
+            Chip8Palette::ClassicBW => "classic_bw",
+            Chip8Palette::PhosphorGreen => "phosphor_green",
+            Chip8Palette::AmberTerminal => "amber_terminal",
+            Chip8Palette::CyberBlue => "cyber_blue",
+        }
+    }
+
+    pub fn from_id(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "phosphor_green" => Chip8Palette::PhosphorGreen,
+            "amber_terminal" => Chip8Palette::AmberTerminal,
+            "cyber_blue" => Chip8Palette::CyberBlue,
+            _ => Chip8Palette::ClassicBW,
+        }
+    }
+
     pub fn label(&self) -> &'static str {
         match self {
             Chip8Palette::ClassicBW => "Classic White & Black",
@@ -81,17 +119,50 @@ pub struct SettingsChanges {
 
 impl Settings {
     pub fn new() -> Self {
+        let stored = StoredSettings::load();
+        let mut resource_monitor = ResourceMonitor::new();
+        resource_monitor.enabled = stored.monitor_enabled;
+        resource_monitor.mode = MonitorMode::from_id(&stored.monitor_mode);
+
+        let mut audio = AudioControls::new();
+        audio.muted = stored.audio_muted;
+        audio.volume = stored.audio_volume;
+
         Self {
-            show_fps: false,
+            show_fps: stored.show_fps,
             show_controls: false,
             controls: ControlConfig::load(),
-            resource_monitor: ResourceMonitor::new(),
-            audio: AudioControls::new(),
-            fps_cap: FpsCap::Fps60,
-            graphics_api: GraphicsApi::load(),
-            gb_palette: GbPalette::ClassicGreen,
-            chip8_palette: Chip8Palette::ClassicBW,
+            resource_monitor,
+            audio,
+            fps_cap: FpsCap::from_id(&stored.fps_cap),
+            graphics_api: GraphicsApi::from_id(&stored.graphics_api),
+            gb_palette: GbPalette::from_id(&stored.gb_palette),
+            chip8_palette: Chip8Palette::from_id(&stored.chip8_palette),
         }
+    }
+
+    pub fn save_to_disk(&self) {
+        let mut stored = StoredSettings {
+            graphics_api: self.graphics_api.id().to_string(),
+            show_fps: self.show_fps,
+            monitor_enabled: self.resource_monitor.enabled,
+            monitor_mode: self.resource_monitor.mode.id().to_string(),
+            audio_muted: self.audio.muted,
+            audio_volume: self.audio.volume,
+            fps_cap: self.fps_cap.id().to_string(),
+            chip8_palette: self.chip8_palette.id().to_string(),
+            gb_palette: self.gb_palette.id().to_string(),
+            ..Default::default()
+        };
+
+        for i in 0..8 {
+            stored.gb_keys[i] = key_to_str(self.controls.gb[i]).to_string();
+        }
+        for i in 0..16 {
+            stored.chip8_keys[i] = key_to_str(self.controls.chip8[i]).to_string();
+        }
+
+        stored.save();
     }
 
     pub fn render_menu(&mut self, ui: &mut egui::Ui) -> SettingsChanges {
@@ -99,21 +170,29 @@ impl Settings {
             palette_changed: false,
             audio_changed: false,
         };
+        let mut persist_needed = false;
 
         ui.menu_button("⚙ Settings", |ui| {
             ui.set_min_width(225.0);
-            ui.checkbox(&mut self.show_fps, "Show Game FPS");
-            self.resource_monitor.render_menu_controls(ui);
+            if ui.checkbox(&mut self.show_fps, "Show Game FPS").changed() {
+                persist_needed = true;
+            }
+            if self.resource_monitor.render_menu_controls(ui) {
+                persist_needed = true;
+            }
             ui.checkbox(&mut self.show_controls, "Controls & Keybindings");
             ui.separator();
 
             if self.audio.render_menu_items(ui) {
                 changes.audio_changed = true;
+                persist_needed = true;
             }
 
             ui.separator();
 
-            self.fps_cap.render_submenu(ui);
+            if self.fps_cap.render_submenu(ui) {
+                persist_needed = true;
+            }
 
             ui.menu_button(
                 format!("Graphics API: {}", self.graphics_api.short_label()),
@@ -123,7 +202,7 @@ impl Settings {
                         let selected = self.graphics_api == api;
                         if ui.selectable_label(selected, api.label()).clicked() && !selected {
                             self.graphics_api = api;
-                            api.save();
+                            self.save_to_disk();
                             ui.close_menu();
                             restart_application(ui.ctx());
                         }
@@ -152,8 +231,11 @@ impl Settings {
                             .selectable_label(self.chip8_palette == pal, pal.label())
                             .clicked()
                         {
-                            self.chip8_palette = pal;
-                            changes.palette_changed = true;
+                            if self.chip8_palette != pal {
+                                self.chip8_palette = pal;
+                                changes.palette_changed = true;
+                                persist_needed = true;
+                            }
                             ui.close_menu();
                         }
                     }
@@ -172,20 +254,31 @@ impl Settings {
                         .selectable_label(self.gb_palette == pal, pal.label())
                         .clicked()
                     {
-                        self.gb_palette = pal;
-                        changes.palette_changed = true;
+                        if self.gb_palette != pal {
+                            self.gb_palette = pal;
+                            changes.palette_changed = true;
+                            persist_needed = true;
+                        }
                         ui.close_menu();
                     }
                 }
             });
         });
 
+        if persist_needed {
+            self.save_to_disk();
+        }
+
         changes
     }
 
     pub fn render_overlays(&mut self, ctx: &egui::Context, rom_loaded: bool, game_fps: f32) {
         render_fps_hud(ctx, self.show_fps, rom_loaded, game_fps);
+        let was_enabled = self.resource_monitor.enabled;
         self.resource_monitor.render(ctx, self.show_fps);
+        if was_enabled != self.resource_monitor.enabled {
+            self.save_to_disk();
+        }
         render_controls_window(ctx, &mut self.show_controls, &mut self.controls);
     }
 }
