@@ -269,7 +269,7 @@ impl DisplayOptions {
                 }
                 let alpha = if cell_w >= 5.0 { 58 } else { 36 };
                 let grid_color = egui::Color32::from_rgba_unmultiplied(0, 0, 0, alpha);
-                let stroke = egui::Stroke::new(1.0, grid_color);
+                let stroke = egui::Stroke::new(1.0_f32, grid_color);
 
                 for c in 1..cols {
                     let x = rect.left() + (c as f32) * cell_w;
