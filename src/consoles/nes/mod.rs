@@ -8,7 +8,7 @@ use crate::core::Console;
 use crate::state_codec::{StateReader, StateWriter};
 use bus::NesBus;
 use cpu::Cpu6502;
-use ppu::{NES_HEIGHT, NES_WIDTH};
+use ppu::render::{NES_HEIGHT, NES_WIDTH};
 
 const NES_STATE_MAGIC: [u8; 8] = *b"RBX_NES\x01";
 
@@ -38,26 +38,38 @@ impl Console for Nes {
             return;
         }
 
-        let mut cycles_this_frame: u32 = 0;
-        while cycles_this_frame < 29_780 {
+        self.bus.ppu.frame_complete = false;
+        let mut safety_cycles: u32 = 0;
+
+        while !self.bus.ppu.frame_complete && safety_cycles < 40_000 {
             let mut cpu_cycles = self.cpu.step(&mut self.bus);
-            if self.bus.dma_cycles > 0 {
-                cpu_cycles += self.bus.dma_cycles;
-                self.bus.dma_cycles = 0;
+            if self.bus.dma_stall_cycles > 0 {
+                cpu_cycles += self.bus.dma_stall_cycles;
+                self.bus.dma_stall_cycles = 0;
             }
+
             if self.bus.ppu.nmi_pending {
                 self.bus.ppu.nmi_pending = false;
                 cpu_cycles += self.cpu.trigger_nmi(&mut self.bus);
+            } else if self.bus.cart.mapper.poll_irq() || self.bus.apu.frame_irq_pending {
+                cpu_cycles += self.cpu.trigger_irq(&mut self.bus);
             }
-            self.bus.ppu.step(cpu_cycles * 3, &self.bus.cart);
+
+            self.bus
+                .ppu
+                .step_ppu_cycles(cpu_cycles * 3, &mut self.bus.cart);
+
             if self.bus.ppu.nmi_pending {
                 self.bus.ppu.nmi_pending = false;
                 let nmi_cycles = self.cpu.trigger_nmi(&mut self.bus);
-                self.bus.ppu.step(nmi_cycles * 3, &self.bus.cart);
+                self.bus
+                    .ppu
+                    .step_ppu_cycles(nmi_cycles * 3, &mut self.bus.cart);
                 cpu_cycles += nmi_cycles;
             }
-            self.bus.apu.step(cpu_cycles);
-            cycles_this_frame += cpu_cycles;
+
+            self.bus.apu.step_cpu_cycles(cpu_cycles);
+            safety_cycles += cpu_cycles;
         }
     }
 
@@ -89,24 +101,22 @@ impl Console for Nes {
     }
 
     fn is_save_dirty(&self) -> bool {
-        self.bus.cart.prg_ram_dirty
+        self.bus.cart.sram_dirty
     }
 
     fn clear_save_dirty(&mut self) {
-        self.bus.cart.prg_ram_dirty = false;
+        self.bus.cart.sram_dirty = false;
     }
 
     fn export_save_data(&self) -> Option<Vec<u8>> {
-        if !self.has_battery_save() {
+        if !self.rom_loaded {
             return None;
         }
-        Some(self.bus.cart.prg_ram.clone())
+        self.bus.cart.export_sram()
     }
 
     fn import_save_data(&mut self, data: &[u8]) {
-        let len = data.len().min(self.bus.cart.prg_ram.len());
-        self.bus.cart.prg_ram[..len].copy_from_slice(&data[..len]);
-        self.bus.cart.prg_ram_dirty = false;
+        self.bus.cart.import_sram(data);
     }
 
     fn save_state(&self) -> Option<Vec<u8>> {
