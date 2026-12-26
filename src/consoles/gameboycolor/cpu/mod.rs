@@ -4,6 +4,7 @@ mod opcodes;
 pub mod registers;
 
 use super::memory::CgbMemoryBus;
+use crate::state_codec::{StateReader, StateWriter};
 use registers::CgbRegisters;
 
 pub struct CgbCpu {
@@ -19,6 +20,37 @@ impl CgbCpu {
             ime: false,
             halted: false,
         }
+    }
+
+    pub fn write_state(&self, w: &mut StateWriter) {
+        w.write_u8(self.regs.a);
+        w.write_u8(self.regs.f);
+        w.write_u8(self.regs.b);
+        w.write_u8(self.regs.c);
+        w.write_u8(self.regs.d);
+        w.write_u8(self.regs.e);
+        w.write_u8(self.regs.h);
+        w.write_u8(self.regs.l);
+        w.write_u16(self.regs.sp);
+        w.write_u16(self.regs.pc);
+        w.write_bool(self.ime);
+        w.write_bool(self.halted);
+    }
+
+    pub fn read_state(&mut self, r: &mut StateReader) -> Option<()> {
+        self.regs.a = r.read_u8()?;
+        self.regs.f = r.read_u8()?;
+        self.regs.b = r.read_u8()?;
+        self.regs.c = r.read_u8()?;
+        self.regs.d = r.read_u8()?;
+        self.regs.e = r.read_u8()?;
+        self.regs.h = r.read_u8()?;
+        self.regs.l = r.read_u8()?;
+        self.regs.sp = r.read_u16()?;
+        self.regs.pc = r.read_u16()?;
+        self.ime = r.read_bool()?;
+        self.halted = r.read_bool()?;
+        Some(())
     }
 
     pub fn init_cgb_state(&mut self, cgb_mode: bool) {
