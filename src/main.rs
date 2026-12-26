@@ -10,6 +10,7 @@ mod settings_store;
 use eframe::egui;
 use eframe::egui_wgpu::{wgpu, SurfaceErrorAction, WgpuConfiguration};
 use graphics_api::GraphicsApi;
+use gui::vsync::VsyncSetting;
 use gui::RustBoxApp;
 use std::sync::Arc;
 
@@ -44,12 +45,12 @@ fn build_wgpu_config(api: GraphicsApi) -> WgpuConfiguration {
     }
 }
 
-fn create_native_options(api: GraphicsApi) -> eframe::NativeOptions {
+fn create_native_options(api: GraphicsApi, vsync: bool) -> eframe::NativeOptions {
     eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([900.0, 650.0])
             .with_title("RustBox Multi-Console Emulator"),
-        vsync: true,
+        vsync,
         depth_buffer: 0,
         stencil_buffer: 0,
         multisampling: 0,
@@ -64,10 +65,11 @@ fn main() {
     }));
 
     let selected_api = GraphicsApi::load_from_disk();
+    let vsync = VsyncSetting::load_from_disk().enabled;
 
     let run_result = eframe::run_native(
         "RustBox",
-        create_native_options(selected_api),
+        create_native_options(selected_api, vsync),
         Box::new(|cc| {
             cc.egui_ctx.set_visuals(egui::Visuals::dark());
             Ok(Box::new(RustBoxApp::new(&cc.egui_ctx)))
@@ -79,7 +81,7 @@ fn main() {
             GraphicsApi::Auto.save_to_disk();
             if let Err(fallback_err) = eframe::run_native(
                 "RustBox",
-                create_native_options(GraphicsApi::Auto),
+                create_native_options(GraphicsApi::Auto, vsync),
                 Box::new(|cc| {
                     cc.egui_ctx.set_visuals(egui::Visuals::dark());
                     Ok(Box::new(RustBoxApp::new(&cc.egui_ctx)))
