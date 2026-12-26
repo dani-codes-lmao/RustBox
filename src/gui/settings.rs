@@ -5,7 +5,7 @@ use super::fpscap::{render_fps_hud, FpsCap};
 use super::resource_monitor::{MonitorMode, ResourceMonitor};
 use super::restart::restart_application;
 use crate::graphics_api::GraphicsApi;
-use crate::settings_store::StoredSettings;
+use crate::settings_store::{settings_file_path, StoredSettings};
 use eframe::egui;
 
 #[derive(PartialEq, Clone, Copy)]
@@ -119,6 +119,7 @@ pub struct SettingsChanges {
 
 impl Settings {
     pub fn new() -> Self {
+        let should_create = !settings_file_path().exists();
         let stored = StoredSettings::load();
         let mut resource_monitor = ResourceMonitor::new();
         resource_monitor.enabled = stored.monitor_enabled;
@@ -128,7 +129,7 @@ impl Settings {
         audio.muted = stored.audio_muted;
         audio.volume = stored.audio_volume;
 
-        Self {
+        let settings = Self {
             show_fps: stored.show_fps,
             show_controls: false,
             controls: ControlConfig::load(),
@@ -138,7 +139,13 @@ impl Settings {
             graphics_api: GraphicsApi::from_id(&stored.graphics_api),
             gb_palette: GbPalette::from_id(&stored.gb_palette),
             chip8_palette: Chip8Palette::from_id(&stored.chip8_palette),
+        };
+
+        if should_create {
+            settings.save_to_disk();
         }
+
+        settings
     }
 
     pub fn save_to_disk(&self) {
