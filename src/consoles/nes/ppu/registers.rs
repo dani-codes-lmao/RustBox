@@ -198,18 +198,6 @@ impl PpuState {
         }
     }
 
-    pub fn increment_scroll_x(&mut self) {
-        if !self.rendering_enabled() {
-            return;
-        }
-        if (self.v & 0x001F) == 31 {
-            self.v &= !0x001F;
-            self.v ^= 0x0400;
-        } else {
-            self.v += 1;
-        }
-    }
-
     pub fn increment_scroll_y(&mut self) {
         if !self.rendering_enabled() {
             return;
