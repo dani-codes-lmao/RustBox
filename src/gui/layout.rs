@@ -2,6 +2,7 @@ use super::display_filter::DisplayOptions;
 use super::file_explorer::RomExplorer;
 use super::fullscreen::Fullscreen;
 use super::playback::PlaybackControl;
+use super::recent_roms::RecentRoms;
 use super::restart::render_restart_button;
 use super::save_states::SaveStateControl;
 use super::settings::{Settings, SettingsChanges};
@@ -26,6 +27,7 @@ pub fn render_top_bar(
     save_states: &mut SaveStateControl,
     selected_console: ConsoleType,
     rom_explorer: &mut RomExplorer,
+    recent_roms: &mut RecentRoms,
     fullscreen: &mut Fullscreen,
     settings: &mut Settings,
 ) -> TopBarActions {
@@ -47,6 +49,10 @@ pub fn render_top_bar(
 
             if ui.button("📂 Load ROM").clicked() {
                 actions.loaded_rom = open_external_rom();
+            }
+
+            if let Some(rom) = recent_roms.render_menu(ui) {
+                actions.loaded_rom = Some(rom);
             }
 
             if let Some(rom) = rom_explorer.render(ui) {
@@ -145,7 +151,7 @@ pub fn render_viewport(
     texture: &egui::TextureHandle,
     resolution: (usize, usize),
 ) -> egui::Vec2 {
-    let mut canvas_size = egui::vec2(640.0, 576.0);
+    let mut canvas_size = egui::vec2(640.0_f32, 576.0_f32);
 
     egui::CentralPanel::default()
         .frame(fullscreen.panel_frame(ctx))
