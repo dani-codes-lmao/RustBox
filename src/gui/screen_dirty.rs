@@ -62,7 +62,6 @@ impl ScreenRenderer {
         self.texture.as_ref().unwrap()
     }
 
-    /// Schedules the next UI wakeup at a sane cadence instead of spinning the GPU infinitely.
     pub fn schedule_repaint(
         ctx: &egui::Context,
         actively_running: bool,
@@ -71,13 +70,13 @@ impl ScreenRenderer {
     ) {
         if actively_running {
             let interval = target_step_secs
-                .unwrap_or(1.0 / 120.0)
-                .clamp(1.0 / 120.0, 1.0 / 10.0);
+                .unwrap_or(1.0 / 60.0)
+                .clamp(1.0 / 60.0, 1.0 / 10.0);
             ctx.request_repaint_after(Duration::from_secs_f64(interval));
         } else if monitor_enabled {
-            ctx.request_repaint_after(Duration::from_millis(500));
+            ctx.request_repaint_after(Duration::from_millis(1000));
         } else {
-            ctx.request_repaint_after(Duration::from_millis(250));
+            ctx.request_repaint_after(Duration::from_millis(500));
         }
     }
 
