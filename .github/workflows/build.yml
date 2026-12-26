@@ -114,20 +114,26 @@ jobs:
           test -s dist/symbols/rustbox.dbg
           ls -lh rustbox-windows.zip dist/symbols/rustbox.dbg
 
-      # 5A. PRIVATE ARTIFACT: Debug symbols only for you
+      # 5A. PRIVATE ARTIFACT: Debug symbols (optional, won't fail build if quota is full)
       - name: Upload Private Debug Symbols (.dbg)
+        if: contains(github.event.head_commit.message, '[artifact]')
+        continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
           name: rustbox-debug-symbols
           path: dist/symbols/rustbox.dbg
+          retention-days: 1
           if-no-files-found: error
 
-      # 5B. ARTIFACT: Portable EXE
+      # 5B. ARTIFACT: Portable EXE (optional, won't fail build if quota is full)
       - name: Upload Test EXE (Actions Artifact)
+        if: contains(github.event.head_commit.message, '[artifact]')
+        continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
           name: rustbox-windows
           path: dist/release/rustbox.exe
+          retention-days: 1
           if-no-files-found: error
 
       # 6. SAVE NEWEST SUCCESSFUL BUILD LOG
