@@ -33,6 +33,7 @@ pub enum ConsoleType {
     Chip8,
     GameBoy,
     GameBoyColor,
+    Nes,
 }
 
 pub struct RustBoxApp {
@@ -80,7 +81,9 @@ impl RustBoxApp {
     fn active_palette_for(&self, target: ConsoleType) -> [u32; 4] {
         match target {
             ConsoleType::Chip8 => self.settings.chip8_palette.colors(),
-            ConsoleType::GameBoy | ConsoleType::GameBoyColor => self.settings.gb_palette.colors(),
+            ConsoleType::GameBoy | ConsoleType::GameBoyColor | ConsoleType::Nes => {
+                self.settings.gb_palette.colors()
+            }
         }
     }
 
@@ -107,6 +110,7 @@ impl RustBoxApp {
             "ch8" => ConsoleType::Chip8,
             "gb" => ConsoleType::GameBoy,
             "gbc" => ConsoleType::GameBoyColor,
+            "nes" => ConsoleType::Nes,
             _ => return,
         };
 
