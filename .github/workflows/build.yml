@@ -26,7 +26,7 @@ jobs:
       - name: Install MinGW cross-compiler & zip
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64 zip
+          sudo apt-get install -y -qq --no-install-recommends gcc-mingw-w64-x86-64 zip
 
       - name: Install Rust toolchain with Windows target
         uses: dtolnay/rust-toolchain@stable
@@ -36,9 +36,8 @@ jobs:
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
         with:
-          shared-key: "rustbox-win-gnu"
+          shared-key: "rustbox-win-gnu-v2"
           cache-all-crates: true
-          cache-on-failure: true
 
       - name: Measure ROM Compression
         run: |
@@ -82,7 +81,7 @@ jobs:
 
       - name: Build Windows EXE
         env:
-          RUSTFLAGS: "-C target-feature=+crt-static -C link-args=-static"
+          RUSTFLAGS: "-C target-feature=+crt-static -C link-args=-static -C link-args=-Wl,--gc-sections"
           CARGO_INCREMENTAL: "0"
         run: cargo build --release --target x86_64-pc-windows-gnu
 
@@ -95,7 +94,7 @@ jobs:
           (
             cd dist/symbols
             x86_64-w64-mingw32-objcopy --only-keep-debug rustbox.exe rustbox.dbg
-            x86_64-w64-mingw32-strip --strip-debug --strip-unneeded rustbox.exe
+            x86_64-w64-mingw32-strip --strip-all rustbox.exe
             x86_64-w64-mingw32-objcopy --add-gnu-debuglink=rustbox.dbg rustbox.exe
           )
 
@@ -107,6 +106,7 @@ jobs:
           test -s rustbox-windows.zip
           test -s dist/symbols/rustbox.dbg
           ls -lh rustbox-windows.zip dist/symbols/rustbox.dbg dist/release/rustbox.exe
+          x86_64-w64-mingw32-objdump -h dist/release/rustbox.exe
 
       - name: Upload Private Debug Symbols (.dbg)
         continue-on-error: true
