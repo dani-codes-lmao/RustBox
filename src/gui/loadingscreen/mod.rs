@@ -35,18 +35,17 @@ pub struct BootStaging {
 
 pub struct LoadingScreen {
     step: usize,
-    started_at: Instant,
-    last_step_at: Instant,
+    first_frame_at: Option<Instant>,
+    last_step_at: Option<Instant>,
     staging: BootStaging,
 }
 
 impl LoadingScreen {
     pub fn new() -> Self {
-        let now = Instant::now();
         Self {
             step: 0,
-            started_at: now,
-            last_step_at: now,
+            first_frame_at: None,
+            last_step_at: None,
             staging: BootStaging {
                 settings: None,
                 audio: None,
@@ -60,16 +59,23 @@ impl LoadingScreen {
 
     pub fn update(&mut self, ctx: &egui::Context) -> Option<BootAssets> {
         let now = Instant::now();
-        let step_ready = now.duration_since(self.last_step_at) >= Duration::from_millis(100);
+        let first_frame = *self.first_frame_at.get_or_insert(now);
+        let last_step = *self.last_step_at.get_or_insert(now);
+
+        let elapsed_since_first = now.duration_since(first_frame);
+        let step_ready = elapsed_since_first >= Duration::from_millis(120)
+            && now.duration_since(last_step) >= Duration::from_millis(160);
 
         if step_ready && self.step < TOTAL_BOOT_STEPS {
             execute_boot_step(self.step, ctx, &mut self.staging);
             self.step += 1;
-            self.last_step_at = Instant::now();
+            self.last_step_at = Some(Instant::now());
         }
 
-        let min_elapsed = now.duration_since(self.started_at) >= Duration::from_millis(750);
-        if self.step >= TOTAL_BOOT_STEPS && min_elapsed {
+        let hold_finished =
+            self.step >= TOTAL_BOOT_STEPS && now.duration_since(last_step) >= Duration::from_millis(320);
+
+        if hold_finished {
             return Some(BootAssets {
                 settings: self.staging.settings.take()?,
                 audio: self.staging.audio.take()?,
@@ -80,9 +86,10 @@ impl LoadingScreen {
             });
         }
 
-        let elapsed_secs = now.duration_since(self.started_at).as_secs_f32();
+        let elapsed_secs = elapsed_since_first.as_secs_f32();
         render_loading_screen(ctx, self.step, elapsed_secs);
         ctx.request_repaint_after(Duration::from_millis(16));
         None
     }
 }
+
