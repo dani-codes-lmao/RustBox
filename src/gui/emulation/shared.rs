@@ -32,16 +32,6 @@ pub struct FrameSnapshot {
     pub pixels: Vec<u32>,
 }
 
-impl FrameSnapshot {
-    pub fn empty(core_name: &'static str, resolution: (usize, usize)) -> Self {
-        Self {
-            core_name,
-            resolution,
-            pixels: vec![0; resolution.0 * resolution.1],
-        }
-    }
-}
-
 pub struct SharedState {
     pub keys: Mutex<[bool; 16]>,
     pub running: AtomicBool,
