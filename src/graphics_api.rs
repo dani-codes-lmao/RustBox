@@ -1,6 +1,5 @@
+use crate::settings_store::StoredSettings;
 use eframe::egui_wgpu::wgpu;
-use std::fs;
-use std::path::PathBuf;
 
 #[derive(PartialEq, Eq, Clone, Copy, Debug)]
 pub enum GraphicsApi {
@@ -63,33 +62,14 @@ impl GraphicsApi {
         }
     }
 
-    fn config_path() -> PathBuf {
-        std::env::current_exe()
-            .ok()
-            .and_then(|p| p.parent().map(|dir| dir.join("rustbox_graphics.json")))
-            .unwrap_or_else(|| PathBuf::from("rustbox_graphics.json"))
+    pub fn load_from_disk() -> Self {
+        let stored = StoredSettings::load();
+        Self::from_id(&stored.graphics_api)
     }
 
-    pub fn load() -> Self {
-        let Ok(content) = fs::read_to_string(Self::config_path()) else {
-            return GraphicsApi::Auto;
-        };
-
-        for line in content.lines() {
-            let trimmed = line.trim();
-            if let Some(rest) = trimmed.strip_prefix("\"backend\"") {
-                if let Some((_, val_part)) = rest.split_once(':') {
-                    let cleaned = val_part.trim().trim_end_matches(',').trim().trim_matches('"');
-                    return Self::from_id(cleaned);
-                }
-            }
-        }
-
-        GraphicsApi::Auto
-    }
-
-    pub fn save(&self) {
-        let json = format!("{{\n  \"backend\": \"{}\"\n}}\n", self.id());
-        let _ = fs::write(Self::config_path(), json);
+    pub fn save_to_disk(&self) {
+        let mut stored = StoredSettings::load();
+        stored.graphics_api = self.id().to_string();
+        stored.save();
     }
 }
