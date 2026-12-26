@@ -3,6 +3,7 @@ use crate::audio::AudioProducer;
 use crate::consoles::chip8::Chip8;
 use crate::consoles::gameboy::GameBoy;
 use crate::consoles::gameboycolor::GameBoyColor;
+use crate::consoles::nes::Nes;
 use crate::core::Console;
 use crate::gui::ConsoleType;
 use crate::save_files::{
@@ -20,6 +21,7 @@ pub fn create_console(target: ConsoleType, palette: [u32; 4]) -> Box<dyn Console
         ConsoleType::Chip8 => Box::new(Chip8::new()),
         ConsoleType::GameBoy => Box::new(GameBoy::new()),
         ConsoleType::GameBoyColor => Box::new(GameBoyColor::new()),
+        ConsoleType::Nes => Box::new(Nes::new()),
     };
     console.set_palette(palette);
     console
