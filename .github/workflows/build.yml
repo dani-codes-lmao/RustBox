@@ -62,8 +62,8 @@ jobs:
 
           def measure_one(item):
               ext, path = item
-              with open(path, "rb").read() as fh:
-                  data = fh
+              with open(path, "rb") as fh:
+                  data = fh.read()
               comp = lzma.compress(data, preset=6)
               return ext, len(data), len(comp)
 
