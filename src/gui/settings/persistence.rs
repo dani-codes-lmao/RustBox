@@ -4,7 +4,7 @@ use crate::graphics_api::GraphicsApi;
 use crate::gui::audiocontrols::AudioControls;
 use crate::gui::controls::storage::key_to_str;
 use crate::gui::controls::ControlConfig;
-use crate::gui::display_filter::{DisplayOptions, ScreenFilter};
+use crate::gui::display_filter::{DisplayOptions, ScaleFactor, ScreenFilter};
 use crate::gui::fpscap::FpsCap;
 use crate::gui::resource_monitor::{MonitorMode, ResourceMonitor};
 use crate::gui::vsync::VsyncSetting;
@@ -34,6 +34,7 @@ pub fn load_settings() -> Settings {
         },
         display: DisplayOptions {
             integer_scaling: stored.integer_scaling,
+            scale_factor: ScaleFactor::from_id(&stored.scale_factor),
             filter: ScreenFilter::from_id(&stored.screen_filter),
         },
         graphics_api: GraphicsApi::from_id(&stored.graphics_api),
@@ -53,6 +54,7 @@ pub fn save_settings(settings: &Settings) {
         graphics_api: settings.graphics_api.id().to_string(),
         vsync: settings.vsync.enabled,
         integer_scaling: settings.display.integer_scaling,
+        scale_factor: settings.display.scale_factor.id().to_string(),
         screen_filter: settings.display.filter.id().to_string(),
         show_fps: settings.show_fps,
         monitor_enabled: settings.resource_monitor.enabled,
