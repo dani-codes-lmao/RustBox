@@ -36,7 +36,6 @@ jobs:
       - name: Install Rust toolchain with Windows target
         uses: dtolnay/rust-toolchain@stable
         with:
-          profile: minimal
           targets: x86_64-pc-windows-gnu
 
       - name: Cache Cargo dependencies
@@ -46,7 +45,6 @@ jobs:
           cache-all-crates: true
           cache-on-failure: true
 
-      # 1. MEASURE ROM COMPRESSION STATS FOR BUILD LOG (PARALLEL)
       - name: Measure ROM Compression
         run: |
           python3 - << 'EOF'
@@ -64,8 +62,8 @@ jobs:
 
           def measure_one(item):
               ext, path = item
-              with open(path, "rb") as fh:
-                  data = fh.read()
+              with open(path, "rb").read() as fh:
+                  data = fh
               comp = lzma.compress(data, preset=6)
               return ext, len(data), len(comp)
 
@@ -87,11 +85,9 @@ jobs:
           print(f"Size: {raw_mb:.2f} MB -> {comp_mb:.2f} MB (Saved {saved_mb:.2f} MB)")
           EOF
 
-      # 2. BUILD: Single release pass
       - name: Build Windows EXE
         run: cargo build --release --target x86_64-pc-windows-gnu
 
-      # 3. EXTRACT PRIVATE DEBUG SYMBOLS & PACKAGE SINGLE ZIP
       - name: Package Release ZIP
         run: |
           mkdir -p dist/symbols dist/release
@@ -107,16 +103,13 @@ jobs:
 
           (cd dist/release && zip -9 -r ../../rustbox-windows.zip .)
 
-      # 4. AFTER-TEST: Verify ZIP and debug symbols
       - name: After-Test (Verify Archive & Symbols)
         run: |
           test -s rustbox-windows.zip
           test -s dist/symbols/rustbox.dbg
           ls -lh rustbox-windows.zip dist/symbols/rustbox.dbg
 
-      # 5A. PRIVATE ARTIFACT: Debug symbols (optional, won't fail build if quota is full)
       - name: Upload Private Debug Symbols (.dbg)
-        if: contains(github.event.head_commit.message, '[artifact]')
         continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
@@ -125,9 +118,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-      # 5B. ARTIFACT: Portable EXE (optional, won't fail build if quota is full)
       - name: Upload Test EXE (Actions Artifact)
-        if: contains(github.event.head_commit.message, '[artifact]')
         continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
@@ -136,7 +127,6 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-      # 6. SAVE NEWEST SUCCESSFUL BUILD LOG
       - name: Save Build Log
         if: success() && (contains(github.event.head_commit.message, '[beta]') || contains(github.event.head_commit.message, '[betaL]') || contains(github.event.head_commit.message, '[bugfix]') || contains(github.event.head_commit.message, '[bugfixL]') || contains(github.event.head_commit.message, '[release]'))
         env:
@@ -155,7 +145,6 @@ jobs:
           test -s build.log
           ls -lh build.log
 
-      # 7. CALCULATE NEXT RELEASE TAG & CHANGELOG ([beta], [betaL], [bugfix], [bugfixL], or [release])
       - name: Calculate Next Release Tag & Changelog
         id: version
         if: contains(github.event.head_commit.message, '[beta]') || contains(github.event.head_commit.message, '[betaL]') || contains(github.event.head_commit.message, '[bugfix]') || contains(github.event.head_commit.message, '[bugfixL]') || contains(github.event.head_commit.message, '[release]')
@@ -218,7 +207,6 @@ jobs:
             echo "**Download \`rustbox-windows.zip\` below, extract \`rustbox.exe\`, and run.** (Newest \`build.log\` is also attached.)"
           } > release_notes.md
 
-      # 8. PUBLISH GITHUB RELEASE (attaches ONLY newest rustbox-windows.zip + build.log)
       - name: Publish GitHub Release
         if: steps.version.outputs.tag != ''
         uses: softprops/action-gh-release@v2
