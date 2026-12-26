@@ -16,6 +16,10 @@ pub struct NesApu {
     frame_step: u8,
     sample_rate: u32,
     sample_accum: f64,
+    mix_accum: f64,
+    mix_count: u32,
+    hp_prev_in: f32,
+    hp_prev_out: f32,
     samples: Vec<f32>,
 }
 
@@ -33,7 +37,11 @@ impl NesApu {
             frame_step: 0,
             sample_rate: 44100,
             sample_accum: 0.0,
-            samples: Vec::with_capacity(2048),
+            mix_accum: 0.0,
+            mix_count: 0,
+            hp_prev_in: 0.0,
+            hp_prev_out: 0.0,
+            samples: Vec::with_capacity(4096),
         }
     }
 
@@ -154,11 +162,11 @@ impl NesApu {
         }
     }
 
-    fn mix_sample(&self) -> f32 {
-        let p1 = self.pulse1.output() as f32;
-        let p2 = self.pulse2.output() as f32;
-        let t = self.triangle.output() as f32;
-        let n = self.noise.output() as f32;
+    fn mix_instant(&self) -> f64 {
+        let p1 = self.pulse1.output() as f64;
+        let p2 = self.pulse2.output() as f64;
+        let t = self.triangle.output() as f64;
+        let n = self.noise.output() as f64;
 
         let pulse_sum = p1 + p2;
         let pulse_out = if pulse_sum > 0.0 {
@@ -174,7 +182,14 @@ impl NesApu {
             0.0
         };
 
-        ((pulse_out + tnd_out) * 1.4 - 0.15).clamp(-1.0, 1.0)
+        pulse_out + tnd_out
+    }
+
+    fn filter_dc(&mut self, input: f32) -> f32 {
+        let out = input - self.hp_prev_in + 0.996 * self.hp_prev_out;
+        self.hp_prev_in = input;
+        self.hp_prev_out = out;
+        (out * 0.85).clamp(-1.0, 1.0)
     }
 
     pub fn step_cpu_cycles(&mut self, cpu_cycles: u32) {
@@ -194,11 +209,24 @@ impl NesApu {
                 self.step_frame_sequencer();
             }
 
+            self.mix_accum += self.mix_instant();
+            self.mix_count += 1;
             self.sample_accum += 1.0;
+
             if self.sample_accum >= cycles_per_sample {
                 self.sample_accum -= cycles_per_sample;
-                if self.samples.len() < 4096 {
-                    self.samples.push(self.mix_sample());
+                let avg = if self.mix_count > 0 {
+                    (self.mix_accum / (self.mix_count as f64)) as f32
+                } else {
+                    0.0
+                };
+                self.mix_accum = 0.0;
+                self.mix_count = 0;
+
+                let filtered = self.filter_dc(avg);
+                if self.samples.len() + 2 <= 8192 {
+                    self.samples.push(filtered);
+                    self.samples.push(filtered);
                 }
             }
         }
