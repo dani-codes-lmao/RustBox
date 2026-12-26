@@ -1,3 +1,4 @@
+use super::display_filter::DisplayOptions;
 use super::file_explorer::RomExplorer;
 use super::fullscreen::Fullscreen;
 use super::playback::PlaybackControl;
@@ -130,26 +131,18 @@ pub fn render_status_bar(
 pub fn render_viewport(
     ctx: &egui::Context,
     fullscreen: &Fullscreen,
+    display_options: DisplayOptions,
     texture: &egui::TextureHandle,
     resolution: (usize, usize),
 ) {
-    let (width, height) = resolution;
     egui::CentralPanel::default()
         .frame(fullscreen.panel_frame(ctx))
         .show(ctx, |ui| {
             ui.centered_and_justified(|ui| {
                 let available = ui.available_size();
-                let aspect = width as f32 / height as f32;
-
-                let mut display_w = available.x;
-                let mut display_h = display_w / aspect;
-
-                if display_h > available.y {
-                    display_h = available.y;
-                    display_w = display_h * aspect;
-                }
-
-                ui.image((texture.id(), egui::vec2(display_w, display_h)));
+                let display_size = display_options.compute_display_size(available, resolution);
+                let resp = ui.image((texture.id(), display_size));
+                display_options.render_overlay(ui.painter(), resp.rect, resolution);
             });
         });
 }
