@@ -8,6 +8,7 @@ mod fpscap;
 mod fullscreen;
 mod layout;
 mod playback;
+mod recent_roms;
 mod resource_monitor;
 mod restart;
 mod save_states;
@@ -25,6 +26,7 @@ use file_explorer::RomExplorer;
 use fullscreen::Fullscreen;
 use layout::{render_status_bar, render_top_bar, render_viewport};
 use playback::PlaybackControl;
+use recent_roms::RecentRoms;
 use save_states::SaveStateControl;
 use screen_dirty::ScreenRenderer;
 use settings::Settings;
@@ -44,6 +46,7 @@ pub struct RustBoxApp {
     runner: EmulationRunner,
     screen: ScreenRenderer,
     rom_explorer: RomExplorer,
+    recent_roms: RecentRoms,
     rom_loaded: bool,
     playback: PlaybackControl,
     save_states: SaveStateControl,
@@ -69,6 +72,7 @@ impl RustBoxApp {
             runner,
             screen: ScreenRenderer::new(),
             rom_explorer: RomExplorer::new(),
+            recent_roms: RecentRoms::new(),
             rom_loaded: false,
             playback: PlaybackControl::new(),
             save_states: SaveStateControl::new(),
@@ -115,6 +119,10 @@ impl RustBoxApp {
             "nes" => ConsoleType::Nes,
             _ => return,
         };
+
+        if let Some(path) = &loaded.source_path {
+            self.recent_roms.record(path);
+        }
 
         self.audio.clear();
         self.selected_console = target;
@@ -193,6 +201,7 @@ impl eframe::App for RustBoxApp {
                 &mut self.save_states,
                 self.selected_console,
                 &mut self.rom_explorer,
+                &mut self.recent_roms,
                 &mut self.fullscreen,
                 &mut self.settings,
             );
