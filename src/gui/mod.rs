@@ -23,6 +23,7 @@ use playback::PlaybackControl;
 use screen_dirty::ScreenRenderer;
 use settings::Settings;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 #[derive(PartialEq, Clone, Copy)]
 pub enum ConsoleType {
@@ -43,6 +44,7 @@ pub struct RustBoxApp {
     rom_name: String,
     last_rom_data: Option<Vec<u8>>,
     settings: Settings,
+    last_passive_repaint: Instant,
 }
 
 impl RustBoxApp {
@@ -65,6 +67,7 @@ impl RustBoxApp {
             rom_name: "No ROM Loaded".to_string(),
             last_rom_data: None,
             settings,
+            last_passive_repaint: Instant::now() - Duration::from_secs(1),
         }
     }
 
@@ -217,6 +220,14 @@ impl eframe::App for RustBoxApp {
             .fps_cap
             .emu_step_duration()
             .map(|d| d / (self.playback.speed_multiplier().max(1) as f64));
+
+        if !actively_running {
+            let now = Instant::now();
+            if now.duration_since(self.last_passive_repaint) < Duration::from_millis(16) {
+                return;
+            }
+            self.last_passive_repaint = now;
+        }
 
         ScreenRenderer::schedule_repaint(
             ctx,
