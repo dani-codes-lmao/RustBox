@@ -19,7 +19,7 @@ pub struct EmulationRunner {
     worker_handle: Option<JoinHandle<()>>,
     cached_frame: FrameSnapshot,
     cached_generation: u64,
-    pub game_fps: f64,
+    pub game_fps: f32,
 }
 
 impl EmulationRunner {
@@ -79,7 +79,7 @@ impl EmulationRunner {
         ctx: &egui::Context,
         actively_running: bool,
         step_single_frame: bool,
-        speed_multiplier: usize,
+        speed_multiplier: u32,
         fps_cap: FpsCap,
         selected_console: ConsoleType,
         controls: &ControlConfig,
@@ -91,7 +91,7 @@ impl EmulationRunner {
 
         self.shared
             .speed_multiplier
-            .store(speed_multiplier.max(1) as u32, Ordering::Relaxed);
+            .store(speed_multiplier.max(1), Ordering::Relaxed);
         self.shared
             .set_target_step_secs(fps_cap.emu_step_duration());
         self.shared
