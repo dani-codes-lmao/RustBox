@@ -6,6 +6,7 @@ pub const SETTINGS_FILE_NAME: &str = "settings.json";
 #[derive(Clone, Debug)]
 pub struct StoredSettings {
     pub graphics_api: String,
+    pub vsync: bool,
     pub show_fps: bool,
     pub monitor_enabled: bool,
     pub monitor_mode: String,
@@ -22,6 +23,7 @@ impl Default for StoredSettings {
     fn default() -> Self {
         Self {
             graphics_api: "auto".to_string(),
+            vsync: true,
             show_fps: false,
             monitor_enabled: false,
             monitor_mode: "builtin".to_string(),
@@ -90,6 +92,9 @@ impl StoredSettings {
         if let Some(v) = extract_str(&raw, "graphics_api") {
             out.graphics_api = v;
         }
+        if let Some(v) = extract_bool(&raw, "vsync") {
+            out.vsync = v;
+        }
         if let Some(v) = extract_bool(&raw, "show_fps") {
             out.show_fps = v;
         }
@@ -141,6 +146,7 @@ impl StoredSettings {
             "  \"graphics_api\": \"{}\",\n",
             escape_json(&self.graphics_api)
         ));
+        json.push_str(&format!("  \"vsync\": {},\n", self.vsync));
         json.push_str(&format!("  \"show_fps\": {},\n", self.show_fps));
         json.push_str(&format!(
             "  \"monitor_enabled\": {},\n",
