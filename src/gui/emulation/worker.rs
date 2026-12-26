@@ -1,5 +1,5 @@
 use super::shared::{FrameSnapshot, SharedState, WorkerCommand};
-use crate::audio::AudioOut;
+use crate::audio::AudioProducer;
 use crate::consoles::chip8::Chip8;
 use crate::consoles::gameboy::GameBoy;
 use crate::consoles::gameboycolor::GameBoyColor;
@@ -22,11 +22,7 @@ pub fn create_console(target: ConsoleType, palette: [u32; 4]) -> Box<dyn Console
     console
 }
 
-pub fn publish_snapshot(
-    console: &dyn Console,
-    shared: &SharedState,
-    ctx: &egui::Context,
-) {
+pub fn publish_snapshot(console: &dyn Console, shared: &SharedState, ctx: &egui::Context) {
     let resolution = console.resolution();
     let src = console.get_frame_buffer();
 
@@ -45,7 +41,7 @@ pub fn publish_snapshot(
 pub fn run_worker(
     ctx: egui::Context,
     initial_palette: [u32; 4],
-    audio: Arc<AudioOut>,
+    audio: AudioProducer,
     shared: Arc<SharedState>,
     cmd_rx: Receiver<WorkerCommand>,
 ) {
@@ -142,7 +138,7 @@ pub fn run_worker(
         fps_frames += speed as u32;
         let elapsed_fps = fps_window_start.elapsed().as_secs_f64();
         if elapsed_fps >= 0.25 {
-            shared.set_game_fps(fps_frames as f64 / elapsed_fps);
+            shared.set_game_fps((fps_frames as f64 / elapsed_fps) as f32);
             fps_window_start = Instant::now();
             fps_frames = 0;
         }
