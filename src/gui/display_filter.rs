@@ -48,8 +48,92 @@ impl ScreenFilter {
 }
 
 #[derive(PartialEq, Eq, Clone, Copy, Debug)]
+pub enum ScaleFactor {
+    Auto,
+    X1,
+    X2,
+    X3,
+    X4,
+    X5,
+    X6,
+}
+
+impl ScaleFactor {
+    pub const ALL: [ScaleFactor; 7] = [
+        ScaleFactor::Auto,
+        ScaleFactor::X1,
+        ScaleFactor::X2,
+        ScaleFactor::X3,
+        ScaleFactor::X4,
+        ScaleFactor::X5,
+        ScaleFactor::X6,
+    ];
+
+    pub fn id(&self) -> &'static str {
+        match self {
+            ScaleFactor::Auto => "auto",
+            ScaleFactor::X1 => "1x",
+            ScaleFactor::X2 => "2x",
+            ScaleFactor::X3 => "3x",
+            ScaleFactor::X4 => "4x",
+            ScaleFactor::X5 => "5x",
+            ScaleFactor::X6 => "6x",
+        }
+    }
+
+    pub fn from_id(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "1x" | "1" => ScaleFactor::X1,
+            "2x" | "2" => ScaleFactor::X2,
+            "3x" | "3" => ScaleFactor::X3,
+            "4x" | "4" => ScaleFactor::X4,
+            "5x" | "5" => ScaleFactor::X5,
+            "6x" | "6" => ScaleFactor::X6,
+            _ => ScaleFactor::Auto,
+        }
+    }
+
+    pub fn label(&self) -> &'static str {
+        match self {
+            ScaleFactor::Auto => "Auto (Fit Window)",
+            ScaleFactor::X1 => "1x Native",
+            ScaleFactor::X2 => "2x",
+            ScaleFactor::X3 => "3x",
+            ScaleFactor::X4 => "4x",
+            ScaleFactor::X5 => "5x",
+            ScaleFactor::X6 => "6x",
+        }
+    }
+
+    pub fn short_label(&self) -> &'static str {
+        match self {
+            ScaleFactor::Auto => "Auto",
+            ScaleFactor::X1 => "1x",
+            ScaleFactor::X2 => "2x",
+            ScaleFactor::X3 => "3x",
+            ScaleFactor::X4 => "4x",
+            ScaleFactor::X5 => "5x",
+            ScaleFactor::X6 => "6x",
+        }
+    }
+
+    pub fn multiplier(&self) -> Option<f32> {
+        match self {
+            ScaleFactor::Auto => None,
+            ScaleFactor::X1 => Some(1.0),
+            ScaleFactor::X2 => Some(2.0),
+            ScaleFactor::X3 => Some(3.0),
+            ScaleFactor::X4 => Some(4.0),
+            ScaleFactor::X5 => Some(5.0),
+            ScaleFactor::X6 => Some(6.0),
+        }
+    }
+}
+
+#[derive(PartialEq, Eq, Clone, Copy, Debug)]
 pub struct DisplayOptions {
     pub integer_scaling: bool,
+    pub scale_factor: ScaleFactor,
     pub filter: ScreenFilter,
 }
 
@@ -57,6 +141,7 @@ impl Default for DisplayOptions {
     fn default() -> Self {
         Self {
             integer_scaling: false,
+            scale_factor: ScaleFactor::Auto,
             filter: ScreenFilter::None,
         }
     }
@@ -70,6 +155,10 @@ impl DisplayOptions {
     ) -> egui::Vec2 {
         let width = resolution.0.max(1) as f32;
         let height = resolution.1.max(1) as f32;
+
+        if let Some(mult) = self.scale_factor.multiplier() {
+            return egui::vec2(width * mult, height * mult);
+        }
 
         if self.integer_scaling {
             let max_scale_x = (available.x / width).floor();
@@ -91,13 +180,32 @@ impl DisplayOptions {
     pub fn render_menu_items(&mut self, ui: &mut egui::Ui) -> bool {
         let mut changed = false;
 
-        if ui
-            .checkbox(&mut self.integer_scaling, "Integer Scaling")
-            .on_hover_text("Scale display by exact whole-number multiples for crisp pixels")
-            .changed()
-        {
-            changed = true;
-        }
+        ui.menu_button(
+            format!("Display Scale: {}", self.scale_factor.short_label()),
+
+            |ui| {
+                for scale in ScaleFactor::ALL {
+                    let selected = self.scale_factor == scale;
+                    if ui.selectable_label(selected, scale.label()).clicked() {
+                        if !selected {
+                            self.scale_factor = scale;
+                            changed = true;
+                        }
+                        ui.close_menu();
+                    }
+                }
+            },
+        );
+
+        ui.add_enabled_ui(self.scale_factor == ScaleFactor::Auto, |ui| {
+            if ui
+                .checkbox(&mut self.integer_scaling, "Integer Scaling")
+                .on_hover_text("Scale Auto fit by exact whole-number multiples")
+                .changed()
+            {
+                changed = true;
+            }
+        });
 
         ui.menu_button(
             format!("Screen Filter: {}", self.filter.short_label()),
