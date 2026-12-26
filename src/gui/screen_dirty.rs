@@ -3,7 +3,7 @@ use std::time::Duration;
 
 pub struct ScreenRenderer {
     texture: Option<egui::TextureHandle>,
-    image_scratch: egui::ColorImage,
+    cached_size: [usize; 2],
     dirty: bool,
     last_generation: u64,
 }
@@ -12,7 +12,7 @@ impl ScreenRenderer {
     pub fn new() -> Self {
         Self {
             texture: None,
-            image_scratch: egui::ColorImage::new([64, 32], egui::Color32::BLACK),
+            cached_size:,
             dirty: true,
             last_generation: 0,
         }
@@ -24,6 +24,7 @@ impl ScreenRenderer {
 
     pub fn reset(&mut self) {
         self.texture = None;
+        self.cached_size =;
         self.dirty = true;
         self.last_generation = 0;
     }
@@ -35,23 +36,25 @@ impl ScreenRenderer {
         pixels: &[u32],
         generation: u64,
     ) -> &egui::TextureHandle {
-        if generation != self.last_generation {
+        let size = [resolution.0, resolution.1];
+        if generation != self.last_generation || size != self.cached_size {
             self.last_generation = generation;
+            self.cached_size = size;
             self.dirty = true;
         }
 
         if self.texture.is_none() {
-            self.update_scratch(resolution, pixels);
+            let image = Self::build_color_image(size, pixels);
             self.texture = Some(ctx.load_texture(
                 "emu_screen",
-                self.image_scratch.clone(),
+                image,
                 egui::TextureOptions::NEAREST,
             ));
             self.dirty = false;
         } else if self.dirty {
-            self.update_scratch(resolution, pixels);
+            let image = Self::build_color_image(size, pixels);
             if let Some(ref mut tex) = self.texture {
-                tex.set(self.image_scratch.clone(), egui::TextureOptions::NEAREST);
+                tex.set(image, egui::TextureOptions::NEAREST);
             }
             self.dirty = false;
         }
@@ -79,27 +82,25 @@ impl ScreenRenderer {
         }
     }
 
-    fn update_scratch(&mut self, resolution: (usize, usize), src: &[u32]) {
-        let (width, height) = resolution;
-        let expected_len = width * height;
-        self.image_scratch.size = [width, height];
-
-        if self.image_scratch.pixels.len() != expected_len {
-            self.image_scratch
-                .pixels
-                .resize(expected_len, egui::Color32::BLACK);
-        }
-
+    #[inline]
+    fn build_color_image(size: [usize; 2], src: &[u32]) -> egui::ColorImage {
+        let expected_len = size[0].saturating_mul(size[1]);
         let copy_len = expected_len.min(src.len());
-        for (dst, &px) in self.image_scratch.pixels[..copy_len]
-            .iter_mut()
-            .zip(&src[..copy_len])
-        {
-            *dst = egui::Color32::from_rgb(
+
+        let mut pixels = Vec::with_capacity(expected_len);
+        pixels.extend(src[..copy_len].iter().map(|&px| {
+            egui::Color32::from_rgba_premultiplied(
                 ((px >> 16) & 0xFF) as u8,
                 ((px >> 8) & 0xFF) as u8,
                 (px & 0xFF) as u8,
-            );
+                0xFF,
+            )
+        }));
+
+        if copy_len < expected_len {
+            pixels.resize(expected_len, egui::Color32::BLACK);
         }
+
+        egui::ColorImage { size, pixels }
     }
 }
