@@ -5,6 +5,7 @@ mod consoles;
 mod core;
 mod graphics_api;
 mod gui;
+mod settings_store;
 
 use eframe::egui;
 use eframe::egui_wgpu::{wgpu, SurfaceErrorAction, WgpuConfiguration};
@@ -62,7 +63,7 @@ fn main() {
         let _ = std::fs::write("rustbox_error.txt", format!("Crash:\n{}", info));
     }));
 
-    let selected_api = GraphicsApi::load();
+    let selected_api = GraphicsApi::load_from_disk();
 
     let run_result = eframe::run_native(
         "RustBox",
@@ -75,7 +76,7 @@ fn main() {
 
     if let Err(err) = run_result {
         if selected_api != GraphicsApi::Auto {
-            GraphicsApi::Auto.save();
+            GraphicsApi::Auto.save_to_disk();
             if let Err(fallback_err) = eframe::run_native(
                 "RustBox",
                 create_native_options(GraphicsApi::Auto),
@@ -86,7 +87,10 @@ fn main() {
             ) {
                 let _ = std::fs::write(
                     "rustbox_error.txt",
-                    format!("Startup error:\n{:?}\nFallback error:\n{:?}", err, fallback_err),
+                    format!(
+                        "Startup error:\n{:?}\nFallback error:\n{:?}",
+                        err, fallback_err
+                    ),
                 );
             }
         } else {
