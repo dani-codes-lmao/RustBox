@@ -134,7 +134,7 @@ impl AudioControls {
                 painter.circle_stroke(
                     thumb_center,
                     outer_r,
-                    Stroke::new(1.0, Color32::from_rgb(72, 72, 72)),
+                    Stroke::new(1.0_f32, Color32::from_rgb(72, 72, 72)),
                 );
                 painter.circle_filled(thumb_center, inner_r, accent);
             }
