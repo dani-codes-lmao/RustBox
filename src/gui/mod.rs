@@ -104,7 +104,12 @@ impl RustBoxApp {
         self.audio.clear();
         self.selected_console = target;
         let palette = self.active_palette_for(target);
-        self.runner.load_rom(target, palette, loaded.data.clone());
+        self.runner.load_rom(
+            target,
+            palette,
+            loaded.display_name.clone(),
+            loaded.data.clone(),
+        );
         self.last_rom_data = Some(loaded.data);
         self.rom_name = loaded.display_name;
         self.rom_loaded = true;
@@ -120,7 +125,8 @@ impl RustBoxApp {
         self.switch_console(target);
         if let Some(data) = saved_rom {
             let palette = self.active_palette_for(target);
-            self.runner.load_rom(target, palette, data.clone());
+            self.runner
+                .load_rom(target, palette, saved_name.clone(), data.clone());
             self.last_rom_data = Some(data);
             self.rom_name = saved_name;
             self.rom_loaded = true;
