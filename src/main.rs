@@ -7,6 +7,7 @@ mod graphics_api;
 mod gui;
 mod save_files;
 mod settings_store;
+mod state_codec;
 
 use eframe::egui;
 use eframe::egui_wgpu::{wgpu, SurfaceErrorAction, WgpuConfiguration};
