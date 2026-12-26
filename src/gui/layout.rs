@@ -138,16 +138,20 @@ pub fn render_viewport(
     egui::CentralPanel::default()
         .frame(fullscreen.panel_frame(ctx))
         .show(ctx, |ui| {
-            ui.centered_and_justified(|ui| {
-                let available = ui.available_size();
-                let display_size = display_options.compute_display_size(available, resolution);
-                let resp = ui.image((texture.id(), display_size));
-                let filter_layer = egui::LayerId::new(
-                    egui::Order::Background,
-                    egui::Id::new("game_screen_filter_layer"),
-                );
-                let filter_painter = ctx.layer_painter(filter_layer).with_clip_rect(resp.rect);
-                display_options.render_overlay(&filter_painter, resp.rect, resolution);
+            let available_rect = ui.available_rect_before_wrap();
+            let display_size =
+                display_options.compute_display_size(available_rect.size(), resolution);
+            let game_rect = egui::Rect::from_center_size(available_rect.center(), display_size);
+
+            ui.allocate_new_ui(egui::UiBuilder::new().max_rect(game_rect), |ui| {
+                ui.image((texture.id(), display_size));
             });
+
+            let filter_layer = egui::LayerId::new(
+                egui::Order::Background,
+                egui::Id::new("game_screen_filter_layer"),
+            );
+            let filter_painter = ctx.layer_painter(filter_layer).with_clip_rect(game_rect);
+            display_options.render_overlay(&filter_painter, game_rect, resolution);
         });
 }
