@@ -27,7 +27,7 @@ pub fn open_external_rom() -> Option<LoadedRom> {
         .unwrap_or("")
         .to_lowercase();
 
-    if ext != "ch8" && ext != "gb" && ext != "gbc" && ext != "nes" {
+    if !matches!(ext.as_str(), "ch8" | "gb" | "gbc" | "nes") {
         return None;
     }
 
