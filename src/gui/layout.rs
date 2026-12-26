@@ -109,7 +109,7 @@ pub fn render_status_bar(
     core_name: &str,
     rom_name: &str,
     resolution: (usize, usize),
-    viewport_available: egui::Vec2,
+    canvas_size: egui::Vec2,
     display_options: DisplayOptions,
     rom_loaded: bool,
     playback: &PlaybackControl,
@@ -124,8 +124,7 @@ pub fn render_status_bar(
             save_states.render_status_badge(ui);
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let res_label =
-                    display_options.format_scaled_resolution(viewport_available, resolution);
+                let res_label = display_options.format_scaled_resolution(canvas_size, resolution);
                 ui.label(res_label);
             });
         });
@@ -139,26 +138,21 @@ pub fn render_viewport(
     texture: &egui::TextureHandle,
     resolution: (usize, usize),
 ) -> egui::Vec2 {
-    let mut viewport_available = egui::vec2(640.0, 576.0);
+    let mut canvas_size = egui::vec2(640.0, 576.0);
 
     egui::CentralPanel::default()
         .frame(fullscreen.panel_frame(ctx))
         .show(ctx, |ui| {
-            let available_rect = ui.max_rect();
-            viewport_available = available_rect.size();
+            ui.centered_and_justified(|ui| {
+                let available = ui.available_size();
+                canvas_size = display_options.compute_canvas_size(available, resolution);
 
-            let display_size =
-                display_options.compute_display_size(viewport_available, resolution);
-            let game_rect = egui::Rect::from_center_size(available_rect.center(), display_size);
-            let clipped_rect = game_rect.intersect(available_rect);
-
-            ui.allocate_new_ui(egui::UiBuilder::new().max_rect(game_rect), |ui| {
-                ui.image((texture.id(), display_size));
+                let resp = ui.image((texture.id(), canvas_size));
+                let game_rect = egui::Rect::from_center_size(resp.rect.center(), canvas_size);
+                let filter_painter = ui.painter().with_clip_rect(game_rect);
+                display_options.render_overlay(&filter_painter, game_rect, resolution);
             });
-
-            let filter_painter = ui.painter().with_clip_rect(clipped_rect);
-            display_options.render_overlay(&filter_painter, game_rect, resolution);
         });
 
-    viewport_available
+    canvas_size
 }
