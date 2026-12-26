@@ -8,29 +8,27 @@ pub fn render_loading_screen(ctx: &egui::Context, step: usize, elapsed_secs: f32
 
     egui::CentralPanel::default()
         .frame(egui::Frame::none().fill(egui::Color32::from_rgb(11, 13, 20)))
+        .show(ctx, |_ui| {});
+
+    let card_frame = egui::Frame::none()
+        .fill(egui::Color32::from_rgb(18, 22, 32))
+        .rounding(egui::Rounding::same(16.0_f32))
+        .stroke(egui::Stroke::new(
+            1.5_f32,
+            egui::Color32::from_rgb(56, 68, 96),
+        ))
+        .inner_margin(egui::Margin::symmetric(32.0_f32, 26.0_f32));
+
+    egui::Area::new(egui::Id::new("rustbox_boot_splash_card"))
+        .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+        .order(egui::Order::Foreground)
         .show(ctx, |ui| {
-            let center = ui.max_rect().center();
-            let card_size = egui::vec2(480.0_f32, 370.0_f32);
-            let card_rect = egui::Rect::from_center_size(center, card_size);
-
-            let painter = ui.painter();
-            painter.rect_filled(
-                card_rect,
-                16.0_f32,
-                egui::Color32::from_rgb(18, 22, 32),
-            );
-            painter.rect_stroke(
-                card_rect,
-                16.0_f32,
-                egui::Stroke::new(1.5_f32, egui::Color32::from_rgb(56, 68, 96)),
-            );
-
-            ui.allocate_ui_at_rect(card_rect.shrink(24.0_f32), |ui| {
+            card_frame.show(ui, |ui| {
+                ui.set_width(420.0_f32);
                 ui.vertical_centered(|ui| {
-                    ui.add_space(4.0_f32);
                     ui.label(
                         egui::RichText::new("RustBox")
-                            .size(46.0_f32)
+                            .size(48.0_f32)
                             .strong()
                             .color(egui::Color32::WHITE),
                     );
@@ -47,7 +45,7 @@ pub fn render_loading_screen(ctx: &egui::Context, step: usize, elapsed_secs: f32
 
                     ui.label(
                         egui::RichText::new(format!("{}%", percent))
-                            .size(20.0_f32)
+                            .size(22.0_f32)
                             .strong()
                             .color(egui::Color32::from_rgb(100, 220, 155)),
                     );
@@ -74,3 +72,4 @@ pub fn render_loading_screen(ctx: &egui::Context, step: usize, elapsed_secs: f32
             });
         });
 }
+
