@@ -15,7 +15,7 @@ use super::settings::Settings;
 use renderer::render_loading_screen;
 use steps::{
     describe_upcoming_step, execute_boot_step, format_rom_scan_line, BootProgress,
-    TOTAL_BOOT_STEPS,
+    ROM_SCAN_STEP_INDEX, TOTAL_BOOT_STEPS,
 };
 
 pub struct BootAssets {
@@ -77,14 +77,14 @@ impl LoadingScreen {
             let visible_start = *self.visible_since.get_or_insert(now);
             let last_step = *self.last_step_at.get_or_insert(now);
 
-            if self.step == 4 {
+            if self.step == ROM_SCAN_STEP_INDEX {
                 self.status_text = format_rom_scan_line(self.tick);
             }
 
-            let step_delay = if self.step == 4 {
+            let step_delay = if self.step == ROM_SCAN_STEP_INDEX {
                 Duration::from_millis(420)
             } else {
-                Duration::from_millis(240)
+                Duration::from_millis(220)
             };
 
             let ready_for_next = now.duration_since(visible_start) >= Duration::from_millis(250)
@@ -169,13 +169,13 @@ impl SlowMoReplay {
 
         self.tick = self.tick.saturating_add(1);
         let now = Instant::now();
-        let step_interval = if self.step == 4 {
+        let step_interval = if self.step == ROM_SCAN_STEP_INDEX {
             Duration::from_millis(1400)
         } else {
-            Duration::from_millis(750)
+            Duration::from_millis(700)
         };
 
-        if self.step == 4 && self.tick.is_multiple_of(3) {
+        if self.step == ROM_SCAN_STEP_INDEX && self.tick % 3 == 0 {
             self.status_text = format_rom_scan_line(self.tick / 3);
         }
 
