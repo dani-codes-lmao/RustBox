@@ -1,6 +1,7 @@
 use crate::save_files::sanitize_rom_stem;
 use eframe::egui;
-use std::fs;
+use std::fs::{self, File};
+use std::io::BufWriter;
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -82,11 +83,10 @@ impl ScreenshotControl {
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_millis())
             .unwrap_or(0);
-        let filename = format!("{}_{}.bmp", stem, stamp);
+        let filename = format!("{}_{}.png", stem, stamp);
         let full_path = Self::screenshots_dir().join(&filename);
 
-        let bmp = encode_bmp_24(width, height, &pixels[..width * height]);
-        if fs::write(&full_path, bmp).is_ok() {
+        if write_png_rgb(&full_path, width, height, &pixels[..width * height]).is_ok() {
             self.status_toast = Some((format!("Saved {}", filename), Instant::now()));
         }
     }
@@ -103,47 +103,27 @@ impl ScreenshotControl {
     }
 }
 
-fn encode_bmp_24(width: usize, height: usize, pixels: &[u32]) -> Vec<u8> {
-    let row_bytes = width * 3;
-    let row_stride = (row_bytes + 3) & !3;
-    let pixel_array_size = row_stride * height;
-    let file_size = 54 + pixel_array_size;
+fn write_png_rgb(
+    path: &std::path::Path,
+    width: usize,
+    height: usize,
+    pixels: &[u32],
+) -> Result<(), Box<dyn std::error::Error>> {
+    let file = File::create(path)?;
+    let writer = BufWriter::new(file);
 
-    let mut out = Vec::with_capacity(file_size);
+    let mut encoder = png::Encoder::new(writer, width as u32, height as u32);
+    encoder.set_color(png::ColorType::Rgb);
+    encoder.set_depth(png::BitDepth::Eight);
 
-    out.extend_from_slice(b"BM");
-    out.extend_from_slice(&(file_size as u32).to_le_bytes());
-    out.extend_from_slice(&0u32.to_le_bytes());
-    out.extend_from_slice(&54u32.to_le_bytes());
-
-    out.extend_from_slice(&40u32.to_le_bytes());
-    out.extend_from_slice(&(width as i32).to_le_bytes());
-    out.extend_from_slice(&(height as i32).to_le_bytes());
-    out.extend_from_slice(&1u16.to_le_bytes());
-    out.extend_from_slice(&24u16.to_le_bytes());
-    out.extend_from_slice(&0u32.to_le_bytes());
-    out.extend_from_slice(&(pixel_array_size as u32).to_le_bytes());
-    out.extend_from_slice(&2835i32.to_le_bytes());
-    out.extend_from_slice(&2835i32.to_le_bytes());
-    out.extend_from_slice(&0u32.to_le_bytes());
-    out.extend_from_slice(&0u32.to_le_bytes());
-
-    let padding = row_stride - row_bytes;
-    for y in (0..height).rev() {
-        let row_start = y * width;
-        for x in 0..width {
-            let rgb = pixels[row_start + x];
-            let r = ((rgb >> 16) & 0xFF) as u8;
-            let g = ((rgb >> 8) & 0xFF) as u8;
-            let b = (rgb & 0xFF) as u8;
-            out.push(b);
-            out.push(g);
-            out.push(r);
-        }
-        for _ in 0..padding {
-            out.push(0);
-        }
+    let mut png_writer = encoder.write_header()?;
+    let mut rgb_bytes = Vec::with_capacity(width * height * 3);
+    for &argb in pixels {
+        rgb_bytes.push(((argb >> 16) & 0xFF) as u8);
+        rgb_bytes.push(((argb >> 8) & 0xFF) as u8);
+        rgb_bytes.push((argb & 0xFF) as u8);
     }
 
-    out
+    png_writer.write_image_data(&rgb_bytes)?;
+    Ok(())
 }
