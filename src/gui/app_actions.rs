@@ -7,9 +7,10 @@ impl ActiveRustBox {
     pub(super) fn active_palette_for(&self, target: ConsoleType) -> [u32; 4] {
         match target {
             ConsoleType::Chip8 => self.settings.chip8_palette.colors(),
-            ConsoleType::GameBoy | ConsoleType::GameBoyColor | ConsoleType::Nes => {
-                self.settings.gb_palette.colors()
-            }
+            ConsoleType::GameBoy
+            | ConsoleType::GameBoyColor
+            | ConsoleType::Nes
+            | ConsoleType::Atari2600 => self.settings.gb_palette.colors(),
         }
     }
 
@@ -37,6 +38,7 @@ impl ActiveRustBox {
             "gb" => ConsoleType::GameBoy,
             "gbc" => ConsoleType::GameBoyColor,
             "nes" => ConsoleType::Nes,
+            "a26" | "bin" => ConsoleType::Atari2600,
             _ => return,
         };
 
