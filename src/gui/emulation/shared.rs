@@ -35,6 +35,7 @@ pub struct FrameSnapshot {
 pub struct SharedState {
     pub keys: Mutex<[bool; 16]>,
     pub running: AtomicBool,
+    pub delta_lock: AtomicBool,
     pub speed_multiplier: AtomicU32,
     pub target_step_ns: AtomicU64,
     pub game_fps_bits: AtomicU32,
@@ -48,6 +49,7 @@ impl SharedState {
         Self {
             keys: Mutex::new([false; 16]),
             running: AtomicBool::new(false),
+            delta_lock: AtomicBool::new(true),
             speed_multiplier: AtomicU32::new(1),
             target_step_ns: AtomicU64::new(16_666_667),
             game_fps_bits: AtomicU32::new(0.0_f32.to_bits()),
