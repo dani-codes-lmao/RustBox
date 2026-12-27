@@ -33,6 +33,8 @@ pub fn run_worker(
     let mut was_running = false;
 
     loop {
+        let frame_start = Instant::now();
+
         let step_once = match drain_commands(&cmd_rx, &mut state, &audio, &shared, &ctx) {
             CommandTickOutcome::Shutdown => return,
             CommandTickOutcome::Continue { step_once } => step_once,
@@ -53,7 +55,6 @@ pub fn run_worker(
 
         if !was_running && is_running {
             was_running = true;
-            state.next_deadline = Instant::now();
             state.fps_window_start = Instant::now();
             state.fps_frames = 0;
         }
@@ -94,7 +95,6 @@ pub fn run_worker(
 
         if step_once {
             flush_battery_save(&mut state.console, &state.active_rom_name, false);
-            state.next_deadline = Instant::now();
             continue;
         }
 
@@ -108,19 +108,14 @@ pub fn run_worker(
 
         let step_ns = shared.get_target_step_ns();
         if step_ns > 0 {
-            let step_dur = Duration::from_nanos(step_ns);
+            let deadline = frame_start + Duration::from_nanos(step_ns);
             let now = Instant::now();
-            if now.saturating_duration_since(state.next_deadline) > step_dur {
-                state.next_deadline = now + step_dur;
-            } else {
-                state.next_deadline += step_dur;
-            }
-            if state.next_deadline > now {
-                let remaining = state.next_deadline - now;
-                if remaining > Duration::from_micros(600) {
-                    thread::sleep(remaining - Duration::from_micros(400));
+            if deadline > now {
+                let remaining = deadline - now;
+                if remaining > Duration::from_millis(2) {
+                    thread::sleep(remaining - Duration::from_millis(2));
                 }
-                while Instant::now() < state.next_deadline {
+                while Instant::now() < deadline {
                     std::hint::spin_loop();
                 }
             }
