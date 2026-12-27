@@ -26,7 +26,7 @@ pub fn render_loading_screen(
         .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
         .order(egui::Order::Tooltip)
         .show(ctx, |ui| {
-            ui.set_width(460.0_f32);
+            ui.set_width(540.0_f32);
             ui.vertical_centered(|ui| {
                 if slow_mo {
                     ui.label(
@@ -40,9 +40,16 @@ pub fn render_loading_screen(
 
                 ui.label(
                     egui::RichText::new("RustBox")
-                        .size(72.0_f32)
+                        .size(96.0_f32)
                         .strong()
                         .color(egui::Color32::WHITE),
+                );
+
+                ui.add_space(4.0_f32);
+                ui.label(
+                    egui::RichText::new("loading...")
+                        .size(15.0_f32)
+                        .color(egui::Color32::from_rgb(150, 150, 150)),
                 );
 
                 ui.add_space(28.0_f32);
