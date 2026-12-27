@@ -1,3 +1,4 @@
+use crate::consoles::atari2600::Atari2600;
 use crate::consoles::chip8::Chip8;
 use crate::consoles::gameboy::GameBoy;
 use crate::consoles::gameboycolor::GameBoyColor;
@@ -11,6 +12,7 @@ pub fn create_console(target: ConsoleType, palette: [u32; 4]) -> Box<dyn Console
         ConsoleType::GameBoy => Box::new(GameBoy::new()),
         ConsoleType::GameBoyColor => Box::new(GameBoyColor::new()),
         ConsoleType::Nes => Box::new(Nes::new()),
+        ConsoleType::Atari2600 => Box::new(Atari2600::new()),
     };
     console.set_palette(palette);
     console
