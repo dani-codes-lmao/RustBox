@@ -1,6 +1,7 @@
 use super::display_filter::DisplayOptions;
 use super::file_explorer::RomExplorer;
 use super::fullscreen::Fullscreen;
+use super::gallery::ScreenshotGallery;
 use super::playback::PlaybackControl;
 use super::recent_roms::RecentRoms;
 use super::restart::render_restart_button;
@@ -36,6 +37,7 @@ pub fn render_top_bar(
     playback: &mut PlaybackControl,
     save_states: &mut SaveStateControl,
     screenshots: &mut ScreenshotControl,
+    gallery: &mut ScreenshotGallery,
     selected_console: ConsoleType,
     rom_explorer: &mut RomExplorer,
     recent_roms: &mut RecentRoms,
@@ -78,6 +80,8 @@ pub fn render_top_bar(
             save_states.render_controls(ui, rom_loaded, rom_name);
 
             screenshots.render_button(ui, rom_loaded);
+
+            gallery.render_button(ui);
 
             if ui.button("🔄 Reset").clicked() {
                 actions.reset = true;
