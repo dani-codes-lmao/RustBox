@@ -18,6 +18,15 @@ pub struct TopBarActions {
     pub settings_changes: SettingsChanges,
 }
 
+fn console_label(console: ConsoleType) -> &'static str {
+    match console {
+        ConsoleType::Chip8 => "CHIP-8",
+        ConsoleType::GameBoy => "Game Boy",
+        ConsoleType::GameBoyColor => "Game Boy Color",
+        ConsoleType::Nes => "NES",
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn render_top_bar(
     ctx: &egui::Context,
@@ -77,36 +86,27 @@ pub fn render_top_bar(
             ui.separator();
             ui.label("Console:");
 
-            if ui
-                .selectable_label(selected_console == ConsoleType::Chip8, "CHIP-8")
-                .clicked()
-            {
-                actions.switch_console = Some(ConsoleType::Chip8);
-            }
+            let all_consoles = [
+                ConsoleType::Chip8,
+                ConsoleType::GameBoy,
+                ConsoleType::GameBoyColor,
+                ConsoleType::Nes,
+            ];
 
-            if ui
-                .selectable_label(selected_console == ConsoleType::GameBoy, "Game Boy")
-                .clicked()
-            {
-                actions.switch_console = Some(ConsoleType::GameBoy);
-            }
-
-            if ui
-                .selectable_label(
-                    selected_console == ConsoleType::GameBoyColor,
-                    "Game Boy Color",
-                )
-                .clicked()
-            {
-                actions.switch_console = Some(ConsoleType::GameBoyColor);
-            }
-
-            if ui
-                .selectable_label(selected_console == ConsoleType::Nes, "NES")
-                .clicked()
-            {
-                actions.switch_console = Some(ConsoleType::Nes);
-            }
+            egui::ComboBox::from_id_source("console_selector_dropdown")
+                .selected_text(console_label(selected_console))
+                .show_ui(ui, |ui| {
+                    for console in all_consoles {
+                        let is_selected = selected_console == console;
+                        if ui
+                            .selectable_label(is_selected, console_label(console))
+                            .clicked()
+                            && !is_selected
+                        {
+                            actions.switch_console = Some(console);
+                        }
+                    }
+                });
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 actions.settings_changes = settings.render_menu(ui);
@@ -170,5 +170,4 @@ pub fn render_viewport(
 
     canvas_size
 }
-
 
