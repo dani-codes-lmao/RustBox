@@ -1,8 +1,8 @@
 mod bus;
-pub mod cartridge;
-pub mod cpu;
-pub mod riot;
-pub mod tia;
+mod cartridge;
+mod cpu;
+mod riot;
+mod tia;
 
 use crate::core::Console;
 use crate::state_codec::{StateReader, StateWriter};
@@ -38,26 +38,22 @@ impl Console for Atari2600 {
             return;
         }
 
-        let mut scanlines_rendered = 0usize;
-        let mut safety_cycles = 0usize;
-
-        while scanlines_rendered < 262 && safety_cycles < 30_000 {
+        let mut scanlines_done = 0u32;
+        while scanlines_done < 262 {
             let cpu_cycles = if self.bus.tia.wsync_halted {
-                1
+                self.bus.tia.wsync_halted = false;
+                let clocks_left = 228u32.saturating_sub(self.bus.tia.color_clock);
+                (clocks_left + 2) / 3
             } else {
                 self.cpu.step(&mut self.bus)
             };
 
-            self.bus.riot.step(cpu_cycles);
-
-            let color_clocks = cpu_cycles * 3;
-            for _ in 0..color_clocks {
-                if self.bus.tia.step_color_clock() {
-                    scanlines_rendered += 1;
-                }
+            self.bus.riot.step_timer(cpu_cycles);
+            let completed_lines = self.bus.tia.step_color_clocks(cpu_cycles * 3);
+            if completed_lines > 0 {
+                self.bus.tia.wsync_halted = false;
+                scanlines_done += completed_lines;
             }
-
-            safety_cycles += cpu_cycles;
         }
     }
 
@@ -71,17 +67,17 @@ impl Console for Atari2600 {
 
     fn set_keys(&mut self, keys: &[bool; 16]) {
         self.bus.riot.set_keys(keys);
-        self.bus.tia.set_fire_button(keys[0]);
     }
 
     fn load_rom(&mut self, data: &[u8]) {
         self.bus.load_rom(data);
-        self.cpu.reset(&mut self.bus);
+        self.cpu.reset(&self.bus);
         self.rom_loaded = true;
     }
 
     fn drain_audio_samples(&mut self, sample_rate: u32, out: &mut Vec<f32>) {
-        self.bus.tia.audio.drain_samples(sample_rate, out);
+        self.bus.tia.audio.set_sample_rate(sample_rate);
+        self.bus.tia.audio.drain_samples(out);
     }
 
     fn save_state(&self) -> Option<Vec<u8>> {
