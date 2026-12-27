@@ -66,6 +66,7 @@ impl ActiveRustBox {
             step_single_frame,
             self.playback.speed_multiplier(),
             self.settings.fps_cap,
+            self.settings.delta_lock.enabled,
             self.selected_console,
             &self.settings.controls,
         );
