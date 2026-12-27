@@ -62,19 +62,19 @@ impl ScreenshotControl {
         rom_name: &str,
         resolution: (usize, usize),
         pixels: &[u32],
-    ) {
+    ) -> bool {
         if !self.capture_requested {
-            return;
+            return false;
         }
         self.capture_requested = false;
 
         if !rom_loaded {
-            return;
+            return false;
         }
 
         let (width, height) = resolution;
         if width == 0 || height == 0 || pixels.len() < width * height {
-            return;
+            return false;
         }
 
         Self::ensure_dir();
@@ -88,7 +88,9 @@ impl ScreenshotControl {
 
         if write_png_rgb(&full_path, width, height, &pixels[..width * height]).is_ok() {
             self.status_toast = Some((format!("Saved {}", filename), Instant::now()));
+            return true;
         }
+        false
     }
 
     pub fn render_status_badge(&mut self, ui: &mut egui::Ui) {
