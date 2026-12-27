@@ -1,3 +1,4 @@
+use super::delta_lock::DeltaLockSetting;
 use super::palettes::{Chip8Palette, GbPalette};
 use super::Settings;
 use crate::graphics_api::GraphicsApi;
@@ -32,6 +33,7 @@ pub fn load_settings() -> Settings {
         vsync: VsyncSetting {
             enabled: stored.vsync,
         },
+        delta_lock: DeltaLockSetting::new(stored.delta_lock),
         display: DisplayOptions {
             integer_scaling: stored.integer_scaling,
             scale_factor: ScaleFactor::from_id(&stored.scale_factor),
@@ -53,6 +55,7 @@ pub fn save_settings(settings: &Settings) {
     let mut stored = StoredSettings {
         graphics_api: settings.graphics_api.id().to_string(),
         vsync: settings.vsync.enabled,
+        delta_lock: settings.delta_lock.enabled,
         integer_scaling: settings.display.integer_scaling,
         scale_factor: settings.display.scale_factor.id().to_string(),
         screen_filter: settings.display.filter.id().to_string(),
