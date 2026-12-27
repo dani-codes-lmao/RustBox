@@ -26,6 +26,7 @@ fn console_label(console: ConsoleType) -> &'static str {
         ConsoleType::GameBoy => "Game Boy",
         ConsoleType::GameBoyColor => "Game Boy Color",
         ConsoleType::Nes => "NES",
+        ConsoleType::Atari2600 => "Atari 2600",
     }
 }
 
@@ -99,6 +100,7 @@ pub fn render_top_bar(
                 ConsoleType::GameBoy,
                 ConsoleType::GameBoyColor,
                 ConsoleType::Nes,
+                ConsoleType::Atari2600,
             ];
 
             egui::ComboBox::from_id_salt("console_selector_dropdown")
