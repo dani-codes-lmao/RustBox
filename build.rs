@@ -61,6 +61,7 @@ fn main() {
         ("src/consoles/gameboycolor/roms", "gbc"),
         ("src/consoles/chip8/roms", "ch8"),
         ("src/consoles/nes/roms", "nes"),
+        ("src/consoles/atari2600/roms", "a26"),
     ];
 
     for (dir, _) in &roots {
