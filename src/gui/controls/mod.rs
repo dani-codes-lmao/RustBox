@@ -119,7 +119,10 @@ pub fn poll_keys(
             }
             keys
         }
-        ConsoleType::GameBoy | ConsoleType::GameBoyColor | ConsoleType::Nes => {
+        ConsoleType::GameBoy
+        | ConsoleType::GameBoyColor
+        | ConsoleType::Nes
+        | ConsoleType::Atari2600 => {
             let mut keys = [false; 16];
             keys[5] = i.key_down(config.gb[0]);
             keys[8] = i.key_down(config.gb[1]);
