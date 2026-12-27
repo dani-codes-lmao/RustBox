@@ -58,13 +58,13 @@ impl RomExplorer {
         let mut selected_rom = None;
 
         ui.menu_button("📦 Built-in ROMs", |ui| {
-            ui.set_min_width(290.0);
+            ui.set_min_width(290.0_f32);
 
             ui.horizontal(|ui| {
                 ui.label("🔍");
                 let text_edit = egui::TextEdit::singleline(&mut self.search_query)
                     .hint_text("Search all ROMs...")
-                    .desired_width(210.0);
+                    .desired_width(210.0_f32);
                 ui.add(text_edit);
 
                 if !self.search_query.is_empty() && ui.small_button("✖").clicked() {
@@ -73,7 +73,7 @@ impl RomExplorer {
             });
 
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new("Sort:").weak().size(12.0));
+                ui.label(egui::RichText::new("Sort:").weak().size(12.0_f32));
                 let modes = [
                     RomSort::NameAsc,
                     RomSort::NameDesc,
@@ -82,7 +82,7 @@ impl RomExplorer {
                 ];
                 egui::ComboBox::from_id_salt("rom_sort_combo")
                     .selected_text(self.sort_mode.label())
-                    .width(160.0)
+                    .width(160.0_f32)
                     .show_ui(ui, |ui| {
                         for mode in modes {
                             ui.selectable_value(&mut self.sort_mode, mode, mode.label());
@@ -115,9 +115,9 @@ impl RomExplorer {
                     ui.label(
                         egui::RichText::new(format!("{} result(s)", matches.len()))
                             .weak()
-                            .size(11.0),
+                            .size(11.0_f32),
                     );
-                    egui::ScrollArea::vertical().max_height(380.0).show(ui, |ui| {
+                    egui::ScrollArea::vertical().max_height(380.0_f32).show(ui, |ui| {
                         for rom in matches {
                             if render_rom_row(ui, rom, true) {
                                 selected_rom = Some(rom);
@@ -131,7 +131,7 @@ impl RomExplorer {
 
             let gb_count = BUILTIN_ROMS.iter().filter(|r| r.ext == "gb").count();
             ui.menu_button(format!("📁 GB Files ({})", gb_count), |ui| {
-                ui.set_min_width(275.0);
+                ui.set_min_width(275.0_f32);
                 if let Some(rom) = render_console_folder(ui, "gb", self.sort_mode) {
                     selected_rom = Some(rom);
                 }
@@ -139,7 +139,7 @@ impl RomExplorer {
 
             let gbc_count = BUILTIN_ROMS.iter().filter(|r| r.ext == "gbc").count();
             ui.menu_button(format!("📁 GBC Files ({})", gbc_count), |ui| {
-                ui.set_min_width(275.0);
+                ui.set_min_width(275.0_f32);
                 if let Some(rom) = render_console_folder(ui, "gbc", self.sort_mode) {
                     selected_rom = Some(rom);
                 }
@@ -147,15 +147,23 @@ impl RomExplorer {
 
             let nes_count = BUILTIN_ROMS.iter().filter(|r| r.ext == "nes").count();
             ui.menu_button(format!("📁 NES Files ({})", nes_count), |ui| {
-                ui.set_min_width(275.0);
+                ui.set_min_width(275.0_f32);
                 if let Some(rom) = render_console_folder(ui, "nes", self.sort_mode) {
+                    selected_rom = Some(rom);
+                }
+            });
+
+            let a26_count = BUILTIN_ROMS.iter().filter(|r| r.ext == "a26").count();
+            ui.menu_button(format!("📁 Atari 2600 Files ({})", a26_count), |ui| {
+                ui.set_min_width(275.0_f32);
+                if let Some(rom) = render_console_folder(ui, "a26", self.sort_mode) {
                     selected_rom = Some(rom);
                 }
             });
 
             let ch8_count = BUILTIN_ROMS.iter().filter(|r| r.ext == "ch8").count();
             ui.menu_button(format!("📁 CHIP-8 Files ({})", ch8_count), |ui| {
-                ui.set_min_width(275.0);
+                ui.set_min_width(275.0_f32);
                 if let Some(rom) = render_console_folder(ui, "ch8", self.sort_mode) {
                     selected_rom = Some(rom);
                 }
@@ -181,7 +189,7 @@ fn render_rom_row(ui: &mut egui::Ui, rom: &'static BuiltinRom, show_ext_badge: b
             ui.label(
                 egui::RichText::new(rom.formatted_size())
                     .monospace()
-                    .size(11.0)
+                    .size(11.0_f32)
                     .weak(),
             );
         });
@@ -216,8 +224,8 @@ fn render_console_folder(
         sort_mode.sort_roms(&mut folder_roms);
 
         ui.menu_button(format!("📁 {} ({})", folder, folder_roms.len()), |ui| {
-            ui.set_min_width(275.0);
-            egui::ScrollArea::vertical().max_height(380.0).show(ui, |ui| {
+            ui.set_min_width(275.0_f32);
+            egui::ScrollArea::vertical().max_height(380.0_f32).show(ui, |ui| {
                 for rom in &folder_roms {
                     if render_rom_row(ui, *rom, false) {
                         selected = Some(*rom);
@@ -236,7 +244,7 @@ fn render_console_folder(
         roms.iter().copied().filter(|r| r.folder.is_empty()).collect();
     sort_mode.sort_roms(&mut root_roms);
 
-    egui::ScrollArea::vertical().max_height(400.0).show(ui, |ui| {
+    egui::ScrollArea::vertical().max_height(400.0_f32).show(ui, |ui| {
         for rom in &root_roms {
             if render_rom_row(ui, *rom, false) {
                 selected = Some(*rom);
