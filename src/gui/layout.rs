@@ -93,9 +93,11 @@ pub fn render_top_bar(
                 ConsoleType::Nes,
             ];
 
-            egui::ComboBox::from_id_source("console_selector_dropdown")
+            egui::ComboBox::from_id_salt("console_selector_dropdown")
+                .width(135.0_f32)
                 .selected_text(console_label(selected_console))
                 .show_ui(ui, |ui| {
+                    ui.set_min_width(135.0_f32);
                     for console in all_consoles {
                         let is_selected = selected_console == console;
                         if ui
@@ -170,4 +172,3 @@ pub fn render_viewport(
 
     canvas_size
 }
-
