@@ -113,6 +113,7 @@ impl EmulationRunner {
         step_single_frame: bool,
         speed_multiplier: u32,
         fps_cap: FpsCap,
+        delta_lock: bool,
         selected_console: ConsoleType,
         controls: &ControlConfig,
     ) -> (&FrameSnapshot, u64) {
@@ -124,6 +125,7 @@ impl EmulationRunner {
         self.shared
             .speed_multiplier
             .store(speed_multiplier.max(1), Ordering::Relaxed);
+        self.shared.delta_lock.store(delta_lock, Ordering::Relaxed);
         self.shared
             .set_target_step_secs(fps_cap.emu_step_duration());
         self.shared
