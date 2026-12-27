@@ -36,6 +36,7 @@ pub fn run_worker(
     let mut was_running = false;
     let mut last_tick_instant = Instant::now();
     let mut emu_accumulator_secs: f64 = 0.0;
+    let mut loop_iterations: u32 = 0;
 
     loop {
         let loop_start = Instant::now();
@@ -53,8 +54,10 @@ pub fn run_worker(
             flush_battery_save(&mut state.console, &state.active_rom_name, false);
             audio.set_beep(false);
             shared.set_game_fps(0.0);
+            shared.set_loop_fps(0.0);
             state.fps_window_start = Instant::now();
             state.fps_frames = 0;
+            loop_iterations = 0;
             thread::sleep(Duration::from_millis(12));
             continue;
         }
@@ -65,6 +68,7 @@ pub fn run_worker(
             last_tick_instant = Instant::now();
             state.fps_window_start = Instant::now();
             state.fps_frames = 0;
+            loop_iterations = 0;
         }
 
         if let Ok(keys) = shared.keys.lock() {
@@ -144,11 +148,14 @@ pub fn run_worker(
         }
 
         state.fps_frames += frames_to_step;
+        loop_iterations += 1;
         let elapsed_fps = state.fps_window_start.elapsed().as_secs_f64();
         if elapsed_fps >= 0.35 {
             shared.set_game_fps((state.fps_frames as f64 / elapsed_fps) as f32);
+            shared.set_loop_fps((loop_iterations as f64 / elapsed_fps) as f32);
             state.fps_window_start = Instant::now();
             state.fps_frames = 0;
+            loop_iterations = 0;
         }
 
         let step_ns = shared.get_target_step_ns();
