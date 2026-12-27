@@ -30,29 +30,29 @@ impl Cpu6507 {
             y: 0,
             sp: 0xFD,
             pc: 0xF000,
-            status: FLAG_U | FLAG_I,
+            status: FLAG_I | FLAG_U,
         }
     }
 
-    pub fn reset(&mut self, bus: &mut AtariBus) {
+    pub fn reset(&mut self, bus: &AtariBus) {
         self.a = 0;
         self.x = 0;
         self.y = 0;
         self.sp = 0xFD;
-        self.status = FLAG_U | FLAG_I;
-        self.pc = bus.read_word(0xFFFC);
+        self.status = FLAG_I | FLAG_U;
+        self.pc = bus.peek_word(0xFFFC);
     }
 
-    pub fn get_flag(&self, flag: u8) -> bool {
-        (self.status & flag) != 0
-    }
-
-    pub fn set_flag(&mut self, flag: u8, on: bool) {
-        if on {
+    pub fn set_flag(&mut self, flag: u8, cond: bool) {
+        if cond {
             self.status |= flag;
         } else {
             self.status &= !flag;
         }
+    }
+
+    pub fn get_flag(&self, flag: u8) -> bool {
+        (self.status & flag) != 0
     }
 
     pub fn update_zn(&mut self, val: u8) {
@@ -72,14 +72,30 @@ impl Cpu6507 {
         (hi << 8) | lo
     }
 
-    pub fn push(&mut self, bus: &mut AtariBus, val: u8) {
+    pub fn push_byte(&mut self, bus: &mut AtariBus, val: u8) {
         bus.write(0x0100 | (self.sp as u16), val);
         self.sp = self.sp.wrapping_sub(1);
     }
 
-    pub fn pop(&mut self, bus: &mut AtariBus) -> u8 {
+    pub fn pop_byte(&mut self, bus: &mut AtariBus) -> u8 {
         self.sp = self.sp.wrapping_add(1);
         bus.read(0x0100 | (self.sp as u16))
+    }
+
+    pub fn push_word(&mut self, bus: &mut AtariBus, val: u16) {
+        self.push_byte(bus, (val >> 8) as u8);
+        self.push_byte(bus, (val & 0xFF) as u8);
+    }
+
+    pub fn pop_word(&mut self, bus: &mut AtariBus) -> u16 {
+        let lo = self.pop_byte(bus) as u16;
+        let hi = self.pop_byte(bus) as u16;
+        (hi << 8) | lo
+    }
+
+    pub fn step(&mut self, bus: &mut AtariBus) -> u32 {
+        let opcode = self.fetch_byte(bus);
+        self.execute_opcode(bus, opcode)
     }
 
     pub fn write_state(&self, w: &mut StateWriter) {
