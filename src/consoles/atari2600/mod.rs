@@ -1,157 +1,139 @@
+pub mod bus;
+pub mod cartridge;
+pub mod cpu;
+pub mod riot;
+pub mod tia;
+
+use crate::consoles::atari2600::bus::AtariBus;
+use crate::consoles::atari2600::cpu::Cpu6507;
+use crate::consoles::atari2600::tia::VISIBLE_HEIGHT;
+use crate::core::Console;
 use crate::state_codec::{StateReader, StateWriter};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum BankScheme {
-    Rom2K,
-    Rom4K,
-    F8,
-    F6,
-    F4,
+const ATARI_STATE_MAGIC: &[u8; 8] = b"RBX_A261";
+const SCREEN_WIDTH: usize = 160;
+const NTSC_CPU_CYCLES_PER_FRAME: u32 = 19_912;
+
+pub struct Atari2600 {
+    cpu: Cpu6507,
+    bus: AtariBus,
 }
 
-pub struct AtariCartridge {
-    rom: Vec<u8>,
-    scheme: BankScheme,
-    bank: usize,
-}
-
-impl Default for AtariCartridge {
+impl Default for Atari2600 {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl AtariCartridge {
+impl Atari2600 {
     pub fn new() -> Self {
-        Self {
-            rom: vec![0; 4096],
-            scheme: BankScheme::Rom4K,
-            bank: 0,
-        }
-    }
-
-    pub fn load_rom(&mut self, data: &[u8]) {
-        if data.is_empty() {
-            self.rom = vec![0; 4096];
-            self.scheme = BankScheme::Rom4K;
-            self.bank = 0;
-            return;
-        }
-
-        let len = data.len();
-        if len <= 2048 {
-            let mut buf = vec![0u8; 2048];
-            buf[..len].copy_from_slice(data);
-            self.rom = buf;
-            self.scheme = BankScheme::Rom2K;
-            self.bank = 0;
-        } else if len <= 4096 {
-            let mut buf = vec![0u8; 4096];
-            buf[..len].copy_from_slice(data);
-            self.rom = buf;
-            self.scheme = BankScheme::Rom4K;
-            self.bank = 0;
-        } else if len <= 8192 {
-            let mut buf = vec![0u8; 8192];
-            buf[..len].copy_from_slice(data);
-            self.rom = buf;
-            self.scheme = BankScheme::F8;
-            self.bank = 1;
-        } else if len <= 16384 {
-            let mut buf = vec![0u8; 16384];
-            buf[..len].copy_from_slice(data);
-            self.rom = buf;
-            self.scheme = BankScheme::F6;
-            self.bank = 3;
-        } else {
-            let mut buf = vec![0u8; 32768];
-            let copy_len = len.min(32768);
-            buf[..copy_len].copy_from_slice(&data[..copy_len]);
-            self.rom = buf;
-            self.scheme = BankScheme::F4;
-            self.bank = 7;
-        }
+        let mut sys = Self {
+            cpu: Cpu6507::new(),
+            bus: AtariBus::new(),
+        };
+        sys.reset();
+        sys
     }
 
     pub fn reset(&mut self) {
-        self.bank = match self.scheme {
-            BankScheme::Rom2K | BankScheme::Rom4K => 0,
-            BankScheme::F8 => 1,
-            BankScheme::F6 => 3,
-            BankScheme::F4 => 7,
-        };
+        self.bus.reset();
+        self.cpu.reset(&mut self.bus);
+    }
+}
+
+impl Console for Atari2600 {
+    fn name(&self) -> &'static str {
+        "Atari 2600"
     }
 
-    #[inline]
-    fn check_hotspot(&mut self, addr: u16) {
-        let masked = addr & 0x1FFF;
-        match self.scheme {
-            BankScheme::Rom2K | BankScheme::Rom4K => {}
-            BankScheme::F8 => match masked {
-                0x1FF8 => self.bank = 0,
-                0x1FF9 => self.bank = 1,
-                _ => {}
-            },
-            BankScheme::F6 => {
-                if (0x1FF6..=0x1FF9).contains(&masked) {
-                    self.bank = (masked - 0x1FF6) as usize;
-                }
-            }
-            BankScheme::F4 => {
-                if (0x1FF4..=0x1FFB).contains(&masked) {
-                    self.bank = (masked - 0x1FF4) as usize;
-                }
-            }
+    fn tick_frame(&mut self) {
+        self.bus.tia.frame_complete = false;
+        let mut cycles_ran = 0u32;
+
+        while !self.bus.tia.frame_complete && cycles_ran < NTSC_CPU_CYCLES_PER_FRAME + 512 {
+            let cpu_cycles = if self.bus.tia.wsync_halt {
+                1
+            } else {
+                self.cpu.step(&mut self.bus)
+            };
+
+            self.bus.riot.step_cycles(cpu_cycles);
+            self.bus.tia.step_color_clocks(cpu_cycles * 3);
+            cycles_ran += cpu_cycles;
         }
     }
 
-    pub fn read(&mut self, addr: u16) -> u8 {
-        self.check_hotspot(addr);
-        let offset = (addr & 0x0FFF) as usize;
-        match self.scheme {
-            BankScheme::Rom2K => self.rom[offset & 0x07FF],
-            BankScheme::Rom4K => self.rom[offset],
-            BankScheme::F8 | BankScheme::F6 | BankScheme::F4 => {
-                let idx = self.bank * 4096 + offset;
-                self.rom.get(idx).copied().unwrap_or(0)
-            }
-        }
+    fn get_frame_buffer(&self) -> &[u32] {
+        &self.bus.tia.frame_buffer
     }
 
-    pub fn peek(&self, addr: u16) -> u8 {
-        let offset = (addr & 0x0FFF) as usize;
-        match self.scheme {
-            BankScheme::Rom2K => self.rom[offset & 0x07FF],
-            BankScheme::Rom4K => self.rom[offset],
-            BankScheme::F8 | BankScheme::F6 | BankScheme::F4 => {
-                let idx = self.bank * 4096 + offset;
-                self.rom.get(idx).copied().unwrap_or(0)
-            }
-        }
+    fn resolution(&self) -> (usize, usize) {
+        (SCREEN_WIDTH, VISIBLE_HEIGHT)
     }
 
-    pub fn write(&mut self, addr: u16, _val: u8) {
-        self.check_hotspot(addr);
+    fn set_keys(&mut self, keys: &[bool; 16]) {
+        let up = keys[5];
+        let down = keys[8];
+        let left = keys[7];
+        let right = keys[9];
+        let fire = keys[0] || keys[10];
+        let select = keys[14];
+        let reset = keys[13];
+
+        self.bus
+            .riot
+            .set_inputs(up, down, left, right, reset, select);
+        self.bus.tia.set_fire(fire);
     }
 
-    pub fn save_state(&self, w: &mut StateWriter) {
-        w.write_usize(self.bank);
+    fn load_rom(&mut self, data: &[u8]) {
+        self.bus.cart.load_rom(data);
+        self.reset();
     }
 
-    pub fn load_state(&mut self, r: &mut StateReader<'_>) -> bool {
-        let Some(bank) = r.read_usize() else {
+    fn is_audio_active(&self) -> bool {
+        self.bus.tia.audio.is_active()
+    }
+
+    fn drain_audio_samples(&mut self, sample_rate: u32, out: &mut Vec<f32>) {
+        self.bus.tia.audio.drain_stereo(sample_rate, out);
+    }
+
+    fn save_state(&self) -> Option<Vec<u8>> {
+        let mut w = StateWriter::new(ATARI_STATE_MAGIC);
+        self.cpu.save_state(&mut w);
+        self.bus.cart.save_state(&mut w);
+        self.bus.riot.save_state(&mut w);
+        self.bus.tia.save_state(&mut w);
+        w.write_u8(self.bus.last_bus_value);
+        Some(w.into_bytes())
+    }
+
+    fn load_state(&mut self, data: &[u8]) -> bool {
+        let Some(mut r) = StateReader::new(data, ATARI_STATE_MAGIC) else {
             return false;
         };
-        let max_banks = match self.scheme {
-            BankScheme::Rom2K | BankScheme::Rom4K => 1,
-            BankScheme::F8 => 2,
-            BankScheme::F6 => 4,
-            BankScheme::F4 => 8,
-        };
-        if bank >= max_banks {
+
+        if !self.cpu.load_state(&mut r) {
             return false;
         }
-        self.bank = bank;
+        if !self.bus.cart.load_state(&mut r) {
+            return false;
+        }
+        if !self.bus.riot.load_state(&mut r) {
+            return false;
+        }
+        if !self.bus.tia.load_state(&mut r) {
+            return false;
+        }
+        let Some(last_bus) = r.read_u8() else {
+            return false;
+        };
+        if !r.is_eof() {
+            return false;
+        }
+
+        self.bus.last_bus_value = last_bus;
         true
     }
 }
