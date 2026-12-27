@@ -12,6 +12,7 @@ impl ActiveRustBox {
                 self.on_pause_toggled();
             }
             self.save_states.handle_hotkeys(ctx, self.rom_loaded);
+            self.screenshots.handle_hotkeys(ctx, self.rom_loaded);
         }
 
         if !self.fullscreen.active {
@@ -21,6 +22,7 @@ impl ActiveRustBox {
                 &self.rom_name,
                 &mut self.playback,
                 &mut self.save_states,
+                &mut self.screenshots,
                 self.selected_console,
                 &mut self.rom_explorer,
                 &mut self.recent_roms,
@@ -70,6 +72,14 @@ impl ActiveRustBox {
 
         let core_name = frame.core_name;
         let resolution = frame.resolution;
+
+        self.screenshots.capture_if_requested(
+            self.rom_loaded,
+            &self.rom_name,
+            resolution,
+            &frame.pixels,
+        );
+
         let texture = self
             .screen
             .texture(ctx, resolution, &frame.pixels, generation);
@@ -85,6 +95,7 @@ impl ActiveRustBox {
                 self.rom_loaded,
                 &self.playback,
                 &mut self.save_states,
+                &mut self.screenshots,
             );
         }
 
