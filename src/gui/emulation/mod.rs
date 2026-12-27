@@ -23,6 +23,7 @@ pub struct EmulationRunner {
     cached_frame: FrameSnapshot,
     cached_generation: u64,
     pub game_fps: f32,
+    pub loop_fps: f32,
 }
 
 impl EmulationRunner {
@@ -54,6 +55,7 @@ impl EmulationRunner {
             cached_frame: initial,
             cached_generation: 1,
             game_fps: 0.0,
+            loop_fps: 0.0,
         }
     }
 
@@ -64,6 +66,7 @@ impl EmulationRunner {
     pub fn switch_console(&mut self, target: ConsoleType, palette: [u32; 4]) {
         self.shared.running.store(false, Ordering::Release);
         self.game_fps = 0.0;
+        self.loop_fps = 0.0;
         let _ = self
             .cmd_tx
             .send(WorkerCommand::SwitchConsole { target, palette });
@@ -77,6 +80,7 @@ impl EmulationRunner {
         data: Vec<u8>,
     ) {
         self.game_fps = 0.0;
+        self.loop_fps = 0.0;
         let _ = self.cmd_tx.send(WorkerCommand::LoadRom {
             target,
             palette,
@@ -91,11 +95,13 @@ impl EmulationRunner {
 
     pub fn load_state(&mut self, slot: u8) {
         self.game_fps = 0.0;
+        self.loop_fps = 0.0;
         let _ = self.cmd_tx.send(WorkerCommand::LoadState { slot });
     }
 
     pub fn reset_timing(&mut self) {
         self.game_fps = 0.0;
+        self.loop_fps = 0.0;
         let _ = self.cmd_tx.send(WorkerCommand::ResetTiming);
     }
 
@@ -141,11 +147,13 @@ impl EmulationRunner {
             }
         }
 
-        self.game_fps = if actively_running {
-            self.shared.get_game_fps()
+        if actively_running {
+            self.game_fps = self.shared.get_game_fps();
+            self.loop_fps = self.shared.get_loop_fps();
         } else {
-            0.0
-        };
+            self.game_fps = 0.0;
+            self.loop_fps = 0.0;
+        }
 
         (&self.cached_frame, self.cached_generation)
     }
