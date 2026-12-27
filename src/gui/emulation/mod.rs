@@ -1,4 +1,7 @@
+mod commands;
+mod console_factory;
 mod shared;
+mod snapshot;
 mod worker;
 
 use crate::audio::AudioOut;
