@@ -2,6 +2,7 @@ use super::super::emulation::EmulationRunner;
 use super::super::file_explorer::RomExplorer;
 use super::super::recent_roms::RecentRoms;
 use super::super::screen_dirty::ScreenRenderer;
+use super::super::screenshots::ScreenshotControl;
 use super::super::settings::Settings;
 use super::BootStaging;
 use crate::audio::AudioOut;
@@ -9,10 +10,12 @@ use crate::consoles::roms::BUILTIN_ROMS;
 use crate::save_files::{ensure_saves_dir, saves_dir};
 use eframe::egui;
 use rand::Rng;
+use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-pub const TOTAL_BOOT_STEPS: usize = 6;
+pub const TOTAL_BOOT_STEPS: usize = 8;
+pub const ROM_SCAN_STEP_INDEX: usize = 6;
 
 pub struct BootProgress {
     milestones: [u32; TOTAL_BOOT_STEPS + 1],
@@ -32,7 +35,7 @@ impl BootProgress {
         {
             let remaining_steps = (TOTAL_BOOT_STEPS - i) as u32;
             let min_next = current + 4;
-            let max_next = (100 - remaining_steps * 5).max(min_next + 1);
+            let max_next = (100 - remaining_steps * 4).max(min_next + 1);
             current = rng.gen_range(min_next..=max_next);
             *slot = current;
         }
@@ -56,6 +59,22 @@ fn exe_neighbor(filename: &str) -> PathBuf {
     PathBuf::from(filename)
 }
 
+fn count_gallery_screenshots() -> usize {
+    let Ok(entries) = fs::read_dir(exe_neighbor("screenshots")) else {
+        return 0;
+    };
+    entries
+        .filter_map(|e| e.ok())
+        .filter(|e| {
+            e.path()
+                .extension()
+                .and_then(|s| s.to_str())
+                .map(|ext| ext.eq_ignore_ascii_case("png") || ext.eq_ignore_ascii_case("bmp"))
+                .unwrap_or(false)
+        })
+        .count()
+}
+
 pub fn describe_upcoming_step(step: usize) -> String {
     match step {
         0 => {
@@ -66,22 +85,33 @@ pub fn describe_upcoming_step(step: usize) -> String {
             }
         }
         1 => {
+            if exe_neighbor("screenshots").exists() {
+                "Checking screenshots/ directory... found".to_string()
+            } else {
+                "Checking screenshots/ directory... creating screenshots/".to_string()
+            }
+        }
+        2 => {
+            let count = count_gallery_screenshots();
+            format!("Loading screenshots into gallery ({} found)...", count)
+        }
+        3 => {
             if exe_neighbor("settings.json").is_file() {
                 "Checking settings.json... found".to_string()
             } else {
                 "Checking settings.json... creating settings.json".to_string()
             }
         }
-        2 => {
+        4 => {
             if exe_neighbor("recent_games.json").is_file() {
                 "Checking recent_games.json... found".to_string()
             } else {
                 "Checking recent_games.json... creating recent_games.json".to_string()
             }
         }
-        3 => "Initializing stereo cpal audio output stream".to_string(),
-        4 => format_rom_scan_line(0),
-        5 => "Spawning rustbox-emu-worker thread".to_string(),
+        5 => "Initializing stereo cpal audio output stream".to_string(),
+        ROM_SCAN_STEP_INDEX => format_rom_scan_line(0),
+        7 => "Spawning rustbox-emu-worker thread".to_string(),
         _ => "All systems ready — launching RustBox".to_string(),
     }
 }
@@ -109,6 +139,19 @@ pub fn execute_boot_step(step: usize, ctx: &egui::Context, staging: &mut BootSta
             }
         }
         1 => {
+            let existed = exe_neighbor("screenshots").exists();
+            ScreenshotControl::ensure_dir();
+            if existed {
+                "Checked screenshots/ directory (exists)".to_string()
+            } else {
+                "Created screenshots/ directory".to_string()
+            }
+        }
+        2 => {
+            let count = count_gallery_screenshots();
+            format!("Loaded {} screenshots into gallery", count)
+        }
+        3 => {
             let existed = exe_neighbor("settings.json").is_file();
             staging.settings = Some(Settings::new());
             if existed {
@@ -117,7 +160,7 @@ pub fn execute_boot_step(step: usize, ctx: &egui::Context, staging: &mut BootSta
                 "Created default settings.json".to_string()
             }
         }
-        2 => {
+        4 => {
             let existed = exe_neighbor("recent_games.json").is_file();
             staging.recent_roms = Some(RecentRoms::new());
             if existed {
@@ -126,7 +169,7 @@ pub fn execute_boot_step(step: usize, ctx: &egui::Context, staging: &mut BootSta
                 "Created recent_games.json".to_string()
             }
         }
-        3 => {
+        5 => {
             let audio = Arc::new(AudioOut::new());
             if let Some(settings) = &staging.settings {
                 settings.audio.apply(&audio);
@@ -134,12 +177,12 @@ pub fn execute_boot_step(step: usize, ctx: &egui::Context, staging: &mut BootSta
             staging.audio = Some(audio);
             "Stereo cpal audio engine ready".to_string()
         }
-        4 => {
+        ROM_SCAN_STEP_INDEX => {
             staging.rom_explorer = Some(RomExplorer::new());
             staging.screen = Some(ScreenRenderer::new());
             format!("Indexed {} bundled ROMs", BUILTIN_ROMS.len())
         }
-        5 => {
+        7 => {
             if let (Some(settings), Some(audio)) = (&staging.settings, &staging.audio) {
                 let palette = settings.chip8_palette.colors();
                 staging.runner = Some(EmulationRunner::new(ctx, palette, Arc::clone(audio)));
