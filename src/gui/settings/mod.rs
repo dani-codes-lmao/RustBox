@@ -1,3 +1,4 @@
+mod delta_lock;
 pub mod palettes;
 mod persistence;
 
@@ -9,6 +10,7 @@ use crate::gui::fpscap::{render_fps_hud, FpsCap};
 use crate::gui::resource_monitor::ResourceMonitor;
 use crate::gui::restart::restart_application;
 use crate::gui::vsync::VsyncSetting;
+use delta_lock::DeltaLockSetting;
 use eframe::egui;
 use palettes::{Chip8Palette, GbPalette};
 use persistence::{load_settings, save_settings};
@@ -21,6 +23,7 @@ pub struct Settings {
     pub audio: AudioControls,
     pub fps_cap: FpsCap,
     pub vsync: VsyncSetting,
+    pub delta_lock: DeltaLockSetting,
     pub display: DisplayOptions,
     pub graphics_api: GraphicsApi,
     pub gb_palette: GbPalette,
@@ -56,6 +59,9 @@ impl Settings {
                 persist_needed = true;
             }
             self.vsync.render_checkbox(ui);
+            if self.delta_lock.render_checkbox(ui) {
+                persist_needed = true;
+            }
             if self.display.render_menu_items(ui) {
                 persist_needed = true;
             }
@@ -139,5 +145,8 @@ impl Settings {
             self.save_to_disk();
         }
         render_controls_window(ctx, &mut self.show_controls, &mut self.controls);
+        if self.delta_lock.render_warning_modal(ctx) {
+            self.save_to_disk();
+        }
     }
 }
