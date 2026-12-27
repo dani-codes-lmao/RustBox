@@ -17,6 +17,7 @@ mod resource_monitor;
 mod restart;
 mod save_states;
 mod screen_dirty;
+mod screenshots;
 mod settings;
 pub mod vsync;
 mod windowed_fullscreen;
