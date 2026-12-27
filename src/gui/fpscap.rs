@@ -92,7 +92,13 @@ impl FpsCap {
     }
 }
 
-pub fn render_fps_hud(ctx: &egui::Context, show: bool, rom_loaded: bool, game_fps: f32) {
+pub fn render_fps_hud(
+    ctx: &egui::Context,
+    show: bool,
+    rom_loaded: bool,
+    loop_fps: f32,
+    game_fps: f32,
+) {
     if !show {
         return;
     }
@@ -100,28 +106,34 @@ pub fn render_fps_hud(ctx: &egui::Context, show: bool, rom_loaded: bool, game_fp
     let text = if !rom_loaded {
         "⚡ Idle".to_string()
     } else {
-        format!("⚡ {:.0} FPS", game_fps)
+        let render_rounded = loop_fps.round() as u32;
+        let emu_rounded = game_fps.round() as u32;
+        if render_rounded > emu_rounded + 2 {
+            format!("⚡ {} FPS ({} Hz)", render_rounded, emu_rounded)
+        } else {
+            format!("⚡ {} FPS", emu_rounded)
+        }
     };
 
     egui::Area::new(egui::Id::new("fps_hud"))
-        .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-16.0, 44.0))
+        .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-16.0_f32, 44.0_f32))
         .interactable(false)
         .show(ctx, |ui| {
             egui::Frame::none()
                 .fill(egui::Color32::from_rgba_unmultiplied(15, 18, 24, 210))
-                .rounding(egui::Rounding::same(6.0))
+                .rounding(egui::Rounding::same(6.0_f32))
                 .stroke(egui::Stroke::new(
                     1.0_f32,
                     egui::Color32::from_rgba_unmultiplied(80, 220, 140, 120),
                 ))
-                .inner_margin(egui::Margin::symmetric(10.0, 5.0))
+                .inner_margin(egui::Margin::symmetric(10.0_f32, 5.0_f32))
                 .show(ui, |ui| {
                     ui.add(
                         egui::Label::new(
                             egui::RichText::new(text)
                                 .monospace()
                                 .strong()
-                                .size(13.0)
+                                .size(13.0_f32)
                                 .color(egui::Color32::from_rgb(100, 240, 160)),
                         )
                         .extend(),
