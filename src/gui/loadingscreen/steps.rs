@@ -5,21 +5,14 @@ use super::super::screen_dirty::ScreenRenderer;
 use super::super::settings::Settings;
 use super::BootStaging;
 use crate::audio::AudioOut;
-use crate::save_files::ensure_saves_dir;
+use crate::consoles::roms::BUILTIN_ROMS;
+use crate::save_files::{ensure_saves_dir, saves_dir};
 use eframe::egui;
 use rand::Rng;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 pub const TOTAL_BOOT_STEPS: usize = 6;
-
-pub const BOOT_STEP_LABELS: [&str; TOTAL_BOOT_STEPS] = [
-    "Preparing saves/ directory",
-    "Loading settings.json & palettes",
-    "Initializing recent_games.json",
-    "Starting stereo cpal audio engine",
-    "Indexing 543 bundled ROMs & renderer",
-    "Spawning emulation worker thread",
-];
 
 pub struct BootProgress {
     milestones: [u32; TOTAL_BOOT_STEPS + 1],
@@ -54,16 +47,84 @@ impl BootProgress {
     }
 }
 
-pub fn execute_boot_step(step: usize, ctx: &egui::Context, staging: &mut BootStaging) {
+fn exe_neighbor(filename: &str) -> PathBuf {
+    if let Ok(exe_path) = std::env::current_exe() {
+        if let Some(dir) = exe_path.parent() {
+            return dir.join(filename);
+        }
+    }
+    PathBuf::from(filename)
+}
+
+pub fn describe_upcoming_step(step: usize) -> String {
     match step {
         0 => {
-            ensure_saves_dir();
+            if saves_dir().exists() {
+                "Checking saves/ directory... found".to_string()
+            } else {
+                "Checking saves/ directory... creating saves/".to_string()
+            }
         }
         1 => {
-            staging.settings = Some(Settings::new());
+            if exe_neighbor("settings.json").is_file() {
+                "Checking settings.json... found".to_string()
+            } else {
+                "Checking settings.json... creating settings.json".to_string()
+            }
         }
         2 => {
+            if exe_neighbor("recent_games.json").is_file() {
+                "Checking recent_games.json... found".to_string()
+            } else {
+                "Checking recent_games.json... creating recent_games.json".to_string()
+            }
+        }
+        3 => "Initializing stereo cpal audio output stream".to_string(),
+        4 => format_rom_scan_line(0),
+        5 => "Spawning rustbox-emu-worker thread".to_string(),
+        _ => "All systems ready — launching RustBox".to_string(),
+    }
+}
+
+pub fn format_rom_scan_line(tick: usize) -> String {
+    let total = BUILTIN_ROMS.len();
+    if total == 0 {
+        return "Scanning bundled ROM catalog".to_string();
+    }
+    let idx = (tick * 17) % total;
+    let rom = &BUILTIN_ROMS[idx];
+    let tag = rom.ext.to_ascii_uppercase();
+    format!("Loading ROM [{}/{}]: [{}] {}", idx + 1, total, tag, rom.title)
+}
+
+pub fn execute_boot_step(step: usize, ctx: &egui::Context, staging: &mut BootStaging) -> String {
+    match step {
+        0 => {
+            let existed = saves_dir().exists();
+            ensure_saves_dir();
+            if existed {
+                "Checked saves/ directory (exists)".to_string()
+            } else {
+                "Created saves/ directory".to_string()
+            }
+        }
+        1 => {
+            let existed = exe_neighbor("settings.json").is_file();
+            staging.settings = Some(Settings::new());
+            if existed {
+                "Loaded settings.json".to_string()
+            } else {
+                "Created default settings.json".to_string()
+            }
+        }
+        2 => {
+            let existed = exe_neighbor("recent_games.json").is_file();
             staging.recent_roms = Some(RecentRoms::new());
+            if existed {
+                "Loaded recent_games.json".to_string()
+            } else {
+                "Created recent_games.json".to_string()
+            }
         }
         3 => {
             let audio = Arc::new(AudioOut::new());
@@ -71,25 +132,20 @@ pub fn execute_boot_step(step: usize, ctx: &egui::Context, staging: &mut BootSta
                 settings.audio.apply(&audio);
             }
             staging.audio = Some(audio);
+            "Stereo cpal audio engine ready".to_string()
         }
         4 => {
             staging.rom_explorer = Some(RomExplorer::new());
             staging.screen = Some(ScreenRenderer::new());
+            format!("Indexed {} bundled ROMs", BUILTIN_ROMS.len())
         }
         5 => {
             if let (Some(settings), Some(audio)) = (&staging.settings, &staging.audio) {
                 let palette = settings.chip8_palette.colors();
                 staging.runner = Some(EmulationRunner::new(ctx, palette, Arc::clone(audio)));
             }
+            "Emulation worker thread online".to_string()
         }
-        _ => {}
-    }
-}
-
-pub fn current_step_status(step: usize) -> &'static str {
-    if step < TOTAL_BOOT_STEPS {
-        BOOT_STEP_LABELS[step]
-    } else {
-        "All systems ready — launching RustBox"
+        _ => "All systems ready".to_string(),
     }
 }
