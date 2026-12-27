@@ -6,6 +6,7 @@ use super::playback::PlaybackControl;
 use super::recent_roms::RecentRoms;
 use super::save_states::SaveStateControl;
 use super::screen_dirty::ScreenRenderer;
+use super::screenshots::ScreenshotControl;
 use super::settings::Settings;
 use super::ConsoleType;
 use crate::audio::AudioOut;
@@ -22,6 +23,7 @@ pub(super) struct ActiveRustBox {
     pub(super) rom_loaded: bool,
     pub(super) playback: PlaybackControl,
     pub(super) save_states: SaveStateControl,
+    pub(super) screenshots: ScreenshotControl,
     pub(super) fullscreen: Fullscreen,
     pub(super) rom_name: String,
     pub(super) last_rom_data: Option<Vec<u8>>,
@@ -42,6 +44,7 @@ impl ActiveRustBox {
             rom_loaded: false,
             playback: PlaybackControl::new(),
             save_states: SaveStateControl::new(),
+            screenshots: ScreenshotControl::new(),
             fullscreen: Fullscreen::new(),
             rom_name: "No ROM Loaded".to_string(),
             last_rom_data: None,
