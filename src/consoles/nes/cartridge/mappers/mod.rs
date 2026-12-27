@@ -1,9 +1,13 @@
+mod axrom_unrom512;
+mod gxrom_colordreams;
 mod mmc1;
 mod mmc3;
 mod nrom;
 mod uxrom_cnrom;
 
 use crate::state_codec::{StateReader, StateWriter};
+use axrom_unrom512::{AxromState, Unrom512State};
+use gxrom_colordreams::{ColorDreamsState, GxromState};
 use mmc1::Mmc1State;
 use mmc3::Mmc3State;
 use nrom::NromState;
@@ -46,6 +50,10 @@ pub enum MapperKind {
     Uxrom(UxromState),
     Cnrom(CnromState),
     Mmc3(Mmc3State),
+    Axrom(AxromState),
+    ColorDreams(ColorDreamsState),
+    Unrom512(Unrom512State),
+    Gxrom(GxromState),
 }
 
 pub struct MapperState {
@@ -55,15 +63,27 @@ pub struct MapperState {
 
 impl MapperState {
     pub fn new(mapper_id: u8, mirroring: Mirroring, prg_banks: usize, chr_banks: usize) -> Self {
+        let mut initial_mirroring = mirroring;
+        if mapper_id == 7 || (mapper_id == 30 && mirroring == Mirroring::FourScreen) {
+            initial_mirroring = Mirroring::SingleScreenLower;
+        }
+
         let kind = match mapper_id {
             1 => MapperKind::Mmc1(Mmc1State::new(prg_banks, chr_banks)),
             2 => MapperKind::Uxrom(UxromState::new(prg_banks)),
             3 => MapperKind::Cnrom(CnromState::new(chr_banks)),
             4 => MapperKind::Mmc3(Mmc3State::new(prg_banks, chr_banks)),
+            7 => MapperKind::Axrom(AxromState::new(prg_banks)),
+            11 => MapperKind::ColorDreams(ColorDreamsState::new(prg_banks, chr_banks)),
+            30 => MapperKind::Unrom512(Unrom512State::new(prg_banks, mirroring)),
+            66 => MapperKind::Gxrom(GxromState::new(prg_banks, chr_banks)),
             _ => MapperKind::Nrom(NromState::new(prg_banks)),
         };
 
-        Self { mirroring, kind }
+        Self {
+            mirroring: initial_mirroring,
+            kind,
+        }
     }
 
     pub fn map_prg_addr(&self, addr: u16, prg_len: usize) -> usize {
@@ -76,6 +96,10 @@ impl MapperState {
             MapperKind::Uxrom(m) => m.map_prg(addr),
             MapperKind::Cnrom(m) => m.map_prg(addr),
             MapperKind::Mmc3(m) => m.map_prg(addr),
+            MapperKind::Axrom(m) => m.map_prg(addr),
+            MapperKind::ColorDreams(m) => m.map_prg(addr),
+            MapperKind::Unrom512(m) => m.map_prg(addr),
+            MapperKind::Gxrom(m) => m.map_prg(addr),
         };
         raw % prg_len
     }
@@ -87,6 +111,10 @@ impl MapperState {
             MapperKind::Uxrom(m) => m.write_prg(addr, val),
             MapperKind::Cnrom(m) => m.write_prg(addr, val),
             MapperKind::Mmc3(m) => m.write_prg(addr, val, &mut self.mirroring),
+            MapperKind::Axrom(m) => m.write_prg(addr, val, &mut self.mirroring),
+            MapperKind::ColorDreams(m) => m.write_prg(addr, val),
+            MapperKind::Unrom512(m) => m.write_prg(addr, val, &mut self.mirroring),
+            MapperKind::Gxrom(m) => m.write_prg(addr, val),
         }
     }
 
@@ -95,10 +123,15 @@ impl MapperState {
             return 0;
         }
         let raw = match &self.kind {
-            MapperKind::Nrom(_) | MapperKind::Uxrom(_) => (addr & 0x1FFF) as usize,
+            MapperKind::Nrom(_) | MapperKind::Uxrom(_) | MapperKind::Axrom(_) => {
+                (addr & 0x1FFF) as usize
+            }
             MapperKind::Mmc1(m) => m.map_chr(addr),
             MapperKind::Cnrom(m) => m.map_chr(addr),
             MapperKind::Mmc3(m) => m.map_chr(addr),
+            MapperKind::ColorDreams(m) => m.map_chr(addr),
+            MapperKind::Unrom512(m) => m.map_chr(addr),
+            MapperKind::Gxrom(m) => m.map_chr(addr),
         };
         raw % chr_len
     }
@@ -136,6 +169,22 @@ impl MapperState {
                 w.write_u8(4);
                 m.write_state(w);
             }
+            MapperKind::Axrom(m) => {
+                w.write_u8(7);
+                m.write_state(w);
+            }
+            MapperKind::ColorDreams(m) => {
+                w.write_u8(11);
+                m.write_state(w);
+            }
+            MapperKind::Unrom512(m) => {
+                w.write_u8(30);
+                m.write_state(w);
+            }
+            MapperKind::Gxrom(m) => {
+                w.write_u8(66);
+                m.write_state(w);
+            }
         }
     }
 
@@ -148,6 +197,10 @@ impl MapperState {
             (MapperKind::Uxrom(m), 2) => m.read_state(r),
             (MapperKind::Cnrom(m), 3) => m.read_state(r),
             (MapperKind::Mmc3(m), 4) => m.read_state(r),
+            (MapperKind::Axrom(m), 7) => m.read_state(r),
+            (MapperKind::ColorDreams(m), 11) => m.read_state(r),
+            (MapperKind::Unrom512(m), 30) => m.read_state(r),
+            (MapperKind::Gxrom(m), 66) => m.read_state(r),
             _ => None,
         }
     }
