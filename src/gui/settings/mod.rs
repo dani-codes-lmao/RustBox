@@ -125,8 +125,14 @@ impl Settings {
         changes
     }
 
-    pub fn render_overlays(&mut self, ctx: &egui::Context, rom_loaded: bool, game_fps: f32) {
-        render_fps_hud(ctx, self.show_fps, rom_loaded, game_fps);
+    pub fn render_overlays(
+        &mut self,
+        ctx: &egui::Context,
+        rom_loaded: bool,
+        loop_fps: f32,
+        game_fps: f32,
+    ) {
+        render_fps_hud(ctx, self.show_fps, rom_loaded, loop_fps, game_fps);
         let was_enabled = self.resource_monitor.enabled;
         self.resource_monitor.render(ctx, self.show_fps);
         if was_enabled != self.resource_monitor.enabled {
@@ -135,5 +141,3 @@ impl Settings {
         render_controls_window(ctx, &mut self.show_controls, &mut self.controls);
     }
 }
-
-
