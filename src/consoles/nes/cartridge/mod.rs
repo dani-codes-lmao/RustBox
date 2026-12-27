@@ -59,7 +59,11 @@ impl Cartridge {
 
         let chr_is_ram = chr_banks == 0;
         let chr_size = if chr_is_ram {
-            0x2000
+            if mapper_id == 30 {
+                0x8000
+            } else {
+                0x2000
+            }
         } else {
             chr_banks * 0x2000
         };
