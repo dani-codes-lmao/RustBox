@@ -51,7 +51,7 @@ jobs:
                   continue
               for f in files:
                   ext = os.path.splitext(f)[1].lstrip(".").lower()
-                  if ext in ("gb", "gbc", "ch8", "nes"):
+                  if ext in ("gb", "gbc", "ch8", "nes", "a26"):
                       rom_paths.append((ext, os.path.join(root, f)))
 
           def measure_one(item):
@@ -63,7 +63,7 @@ jobs:
 
           raw_total = 0
           comp_total = 0
-          counts = {"gb": 0, "gbc": 0, "ch8": 0, "nes": 0}
+          counts = {"gb": 0, "gbc": 0, "ch8": 0, "nes": 0, "a26": 0}
 
           with ThreadPoolExecutor() as pool:
               for ext, raw_len, comp_len in pool.map(measure_one, rom_paths):
@@ -75,7 +75,7 @@ jobs:
           raw_mb = raw_total / (1024 * 1024)
           comp_mb = comp_total / (1024 * 1024)
           saved_mb = raw_mb - comp_mb
-          print(f"Compressed {total_files} ROMs ({counts['gb']} GB, {counts['gbc']} GBC, {counts['ch8']} CH8, {counts['nes']} NES)")
+          print(f"Compressed {total_files} ROMs ({counts['gb']} GB, {counts['gbc']} GBC, {counts['ch8']} CH8, {counts['nes']} NES, {counts['a26']} A26)")
           print(f"Size: {raw_mb:.2f} MB -> {comp_mb:.2f} MB (Saved {saved_mb:.2f} MB)")
           EOF
 
