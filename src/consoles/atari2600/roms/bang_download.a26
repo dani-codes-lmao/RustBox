@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>scene.org file archive :: bang_download.bin</title>
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+  <link rel="stylesheet" type="text/css" href="https://files.scene.org/style.css?1787918734" media="screen" />
+  <link rel="shortcut icon" href="https://files.scene.org/favicon.ico">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <link rel="search" type="application/opensearchdescription+xml" href="https://files.scene.org/opensearch.xml" title="scene.org file search" />
+  <link rel="alternate" href="https://files.scene.org/rss/latest-parties/" type="application/rss+xml" title="scene.org file archive: latest parties">
+        
+  <!--[if lt IE 9]><script src="//ie7-js.googlecode.com/svn/version/2.1(beta4)/IE9.js"></script><![endif]-->
+  <!--[if IE]><script src="//html5shiv.googlecode.com/svn/trunk/html5.js"></script><![endif]-->
+
+</head>
+<body class="view">
+
+<div id="container">
+  <header>
+    <h1><a href="https://files.scene.org/">scene.org File Archive</a></h1>
+    <nav id="topnav">
+      <ul>
+        <li><a href="https://files.scene.org/browse/">Browse</a></li>
+<!--        <li><a href="https://files.scene.org/mirrors/">Mirrors</a></li>-->
+        <li><a href="https://files.scene.org/faq/">FAQ</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <section id="sidebar">
+  
+    <div id="search">
+      <form action="https://files.scene.org/search/" method="GET">
+        <label>File search:</label>
+        <input type="text" name="q" value="">
+        <input type="submit" value="Go!">
+      </form>
+    </div>
+    <nav id="sidenav">
+      <ul>
+        <li><a href="https://files.scene.org/browse/parties/">Parties</a></li>
+        <li><a href="https://files.scene.org/browse/parties/2026/">Parties in 2026</a></li>
+      </ul>
+    </nav>
+  </section>
+
+  <section id="content">
+<h2>File download</h2>
+<section id='fileinfo' data-fileid='727996'>
+<h3 class=''><span><a href='https://files.scene.org/browse/'>&lt;root&gt;</a>&shy;/&shy;<a href='https://files.scene.org/browse/parties/'>parties</a>&shy;/&shy;<a href='https://files.scene.org/browse/parties/2014/'>2014</a>&shy;/&shy;<a href='https://files.scene.org/browse/parties/2014/revision14/'>revision14</a>&shy;/&shy;<a href='https://files.scene.org/browse/parties/2014/revision14/demo_oldskool/'>demo_oldskool</a>/bang_download.bin</span></h3>
+<div>
+<dl>
+  <dt>File size:</dt>
+  <dd>32 768 bytes (32.00K)</dd>
+  <dt>File date:</dt>
+  <dd>2014-04-20 23:04:23</dd>
+  <dt>Download count:</dt>
+  <dd>all-time: 2 212
+  <noscript>If you turn JS on, you get a nice chart here too!</noscript>
+  <div style="width:250px;height:125px;"><canvas id="downloadChart"></canvas></div>
+  <script type="text/javascript" src="https://files.scene.org/chart.js"></script>
+  <script type="text/javascript">
+    function drawChart() 
+    {
+      new Chart(document.getElementById('downloadChart'), {
+        type: 'bar',
+        data: {
+          datasets: [{
+            label: 'Downloads',
+            data: [
+              { x: '2026-11-27', y: 0 },
+              { x: '2026-11-28', y: 0 },
+              { x: '2026-11-29', y: 0 },
+              { x: '2026-11-30', y: 0 },
+              { x: '2026-12-01', y: 3 },
+              { x: '2026-12-02', y: 0 },
+              { x: '2026-12-03', y: 3 },
+              { x: '2026-12-04', y: 0 },
+              { x: '2026-12-05', y: 0 },
+              { x: '2026-12-06', y: 2 },
+              { x: '2026-12-07', y: 1 },
+              { x: '2026-12-08', y: 4 },
+              { x: '2026-12-09', y: 4 },
+              { x: '2026-12-10', y: 1 },
+              { x: '2026-12-11', y: 2 },
+              { x: '2026-12-12', y: 12 },
+              { x: '2026-12-13', y: 4 },
+              { x: '2026-12-14', y: 1 },
+              { x: '2026-12-15', y: 0 },
+              { x: '2026-12-16', y: 1 },
+              { x: '2026-12-17', y: 1 },
+              { x: '2026-12-18', y: 3 },
+              { x: '2026-12-19', y: 3 },
+              { x: '2026-12-20', y: 3 },
+              { x: '2026-12-21', y: 1 },
+              { x: '2026-12-22', y: 2 },
+              { x: '2026-12-23', y: 1 },
+              { x: '2026-12-24', y: 0 },
+              { x: '2026-12-25', y: 2 },
+              { x: '2026-12-26', y: 0 },
+              { x: '2026-12-27', y: 8 },
+      
+            ],
+            borderColor: '#1a5678',
+            backgroundColor: '#1a5678',
+            borderWidth: 2,
+            pointRadius: 5,
+            pointBackgroundColor: 'transparent',
+            pointBorderColor: 'transparent',
+            cubicInterpolationMode: 'monotone',
+          }]
+        },
+        options: {
+          plugins: {
+            title: {
+              display: true,
+              text: 'Downloads in the last 30 days',
+              align: 'start',
+              font: { size: '9px' },
+              color: 'black',
+            },
+            legend: {
+              display: false,
+            }
+          },
+          scales: {
+            x: {
+              grid: { tickLength: 0 },
+              ticks: {
+                display: false,
+                includeBounds: true,
+                maxTicksLimit: 11,
+              }
+            },
+            y: {
+              beginAtZero: true,
+              suggestedMax: 10,
+              font: { size: '9px' },
+              grid: { tickLength: 0 },
+              ticks: {
+                count: 6,
+                precision: 0,
+                mirror: true,
+                stepSize: 1,
+                labelOffset: 10,
+                font: { size: '9px' },
+                callback: function(value, index, ticks) { return value ? value : ""; }
+              }
+            }
+          }
+        }
+      });
+    }
+    window.onload = drawChart;
+  </script>  
+  
+  </dd>
+</dl>
+<div id='download'>
+<h4>Download:</h4>
+<ul id='mirrors'>
+  <li id='mainDownload'><a href='https://files.scene.org/get/parties/2014/revision14/demo_oldskool/bang_download.bin'>Automatic</a> (recommended)</li>
+  <li><a href='https://files.scene.org/get:ca-https/parties/2014/revision14/demo_oldskool/bang_download.bin'>scene.modshrine.com</a></li>
+  <li><a href='https://files.scene.org/get:de-ftp/parties/2014/revision14/demo_oldskool/bang_download.bin'>mirror.netcologne.de (ftp)</a></li>
+  <li><a href='https://files.scene.org/get:de-https/parties/2014/revision14/demo_oldskool/bang_download.bin'>mirror.netcologne.de (https)</a></li>
+  <li><a href='https://files.scene.org/get:fi-ftp/parties/2014/revision14/demo_oldskool/bang_download.bin'>ftp.scene.org</a></li>
+  <li><a href='https://files.scene.org/get:fi-http/parties/2014/revision14/demo_oldskool/bang_download.bin'>archive.scene.org (http)</a></li>
+  <li><a href='https://files.scene.org/get:fi-https/parties/2014/revision14/demo_oldskool/bang_download.bin'>archive.scene.org (https)</a></li>
+  <li><a href='https://files.scene.org/get:hu-ftp/parties/2014/revision14/demo_oldskool/bang_download.bin'>ftp.hu.scene.org</a></li>
+  <li><a href='https://files.scene.org/get:hu-http/parties/2014/revision14/demo_oldskool/bang_download.bin'>http.hu.scene.org</a></li>
+  <li><a href='https://files.scene.org/get:hu-https/parties/2014/revision14/demo_oldskool/bang_download.bin'>http.hu.scene.org (https)</a></li>
+  <li><a href='https://files.scene.org/get:jp-http/parties/2014/revision14/demo_oldskool/bang_download.bin'>http.jp.scene.org</a></li>
+  <li><a href='https://files.scene.org/get:jp-https/parties/2014/revision14/demo_oldskool/bang_download.bin'>http.jp.scene.org (https)</a></li>
+  <li><a href='https://files.scene.org/get:no-ftp/parties/2014/revision14/demo_oldskool/bang_download.bin'>ftp.no.scene.org</a></li>
+  <li><a href='https://files.scene.org/get:no-http/parties/2014/revision14/demo_oldskool/bang_download.bin'>http.no.scene.org</a></li>
+  <li><a href='https://files.scene.org/get:pl-ftp/parties/2014/revision14/demo_oldskool/bang_download.bin'>ftp.pl.scene.org</a></li>
+  <li><a href='https://files.scene.org/get:pl-http/parties/2014/revision14/demo_oldskool/bang_download.bin'>http.pl.scene.org</a></li>
+  <li><a href='https://files.scene.org/get:se-http/parties/2014/revision14/demo_oldskool/bang_download.bin'>mirror.scenesat.com (http)</a></li>
+  <li><a href='https://files.scene.org/get:se-https/parties/2014/revision14/demo_oldskool/bang_download.bin'>mirror.scenesat.com (https)</a></li>
+</ul>
+</div>
+</div>
+</section>
+<section id='screenshot'>
+<h3>Screenshot (by <a href='http://www.pouet.net/prod.php?which=62955'>pou&euml;t.net</a>)</h3>
+<img src='https://content.pouet.net/files/screenshots/00062/00062955.gif' alt='Screenshot' id='imgScreenshot'/>
+</section>
+  </section>
+
+</div>
+
+<footer>
+Copyright &copy; The International Scene Organization ry. All rights reserved.
+<br/>
+Contact: <a href="mailto:ftp@scene.org">ftp@scene.org</a> or <a href='http://twitter.com/sceneorg'>@sceneorg</a> | <a href="https://stats.uptimerobot.com/MBC5JSb8XD">status</a>
+</footer>
+
+</body>
+</html>
