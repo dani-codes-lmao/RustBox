@@ -16,6 +16,7 @@ pub struct ScreenshotGallery {
     cached_path: Option<PathBuf>,
     cached_texture: Option<egui::TextureHandle>,
     cached_size: (usize, usize),
+    has_valid_preview: bool,
 }
 
 impl ScreenshotGallery {
@@ -27,6 +28,7 @@ impl ScreenshotGallery {
             cached_path: None,
             cached_texture: None,
             cached_size: (0, 0),
+            has_valid_preview: false,
         };
         gallery.refresh();
         gallery
@@ -72,7 +74,7 @@ impl ScreenshotGallery {
         if self.entries.is_empty() {
             self.selected_idx = None;
             self.cached_path = None;
-            self.cached_texture = None;
+            self.has_valid_preview = false;
         } else if let Some(prev) = prev_selected {
             self.selected_idx = self
                 .entries
@@ -104,6 +106,7 @@ impl ScreenshotGallery {
 
         let mut is_open = self.open;
         let mut refresh_needed = false;
+        let mut delete_target: Option<PathBuf> = None;
 
         egui::Window::new("🖼 Screenshot Gallery")
             .open(&mut is_open)
@@ -128,7 +131,9 @@ impl ScreenshotGallery {
 
                 if self.entries.is_empty() {
                     ui.centered_and_justified(|ui| {
-                        ui.label("No screenshots yet. Press 📷 or F12 during gameplay to capture one!");
+                        ui.label(
+                            "No screenshots yet. Press 📷 or F12 during gameplay to capture one!",
+                        );
                     });
                     return;
                 }
@@ -161,8 +166,7 @@ impl ScreenshotGallery {
 
                                     |ui| {
                                         if ui.button("🗑 Delete").clicked() {
-                                            let _ = fs::remove_file(&path);
-                                            refresh_needed = true;
+                                            delete_target = Some(path.clone());
                                         }
                                     },
                                 );
@@ -178,22 +182,29 @@ impl ScreenshotGallery {
                             }
 
                             cols[1].add_space(6.0_f32);
-                            if let Some(tex) = &self.cached_texture {
-                                let avail = cols[1].available_size();
-                                let aspect = (w.max(1) as f32) / (h.max(1) as f32);
-                                let mut disp_w = avail.x.min(320.0_f32);
-                                let mut disp_h = disp_w / aspect;
-                                if disp_h > 250.0_f32 {
-                                    disp_h = 250.0_f32;
-                                    disp_w = disp_h * aspect;
+                            if self.has_valid_preview {
+                                if let Some(tex) = &self.cached_texture {
+                                    let avail = cols[1].available_size();
+                                    let aspect = (w.max(1) as f32) / (h.max(1) as f32);
+                                    let mut disp_w = avail.x.min(320.0_f32);
+                                    let mut disp_h = disp_w / aspect;
+                                    if disp_h > 250.0_f32 {
+                                        disp_h = 250.0_f32;
+                                        disp_w = disp_h * aspect;
+                                    }
+                                    cols[1].image((tex.id(), egui::vec2(disp_w, disp_h)));
                                 }
-                                cols[1].image((tex.id(), egui::vec2(disp_w, disp_h)));
                             }
                         }
                     }
                 });
             });
 
+        if let Some(path) = delete_target {
+            let _ = fs::remove_file(&path);
+            self.cached_path = None;
+            refresh_needed = true;
+        }
         if refresh_needed {
             self.refresh();
         }
@@ -201,22 +212,27 @@ impl ScreenshotGallery {
     }
 
     fn ensure_preview_loaded(&mut self, ctx: &egui::Context, path: &Path) {
-        if self.cached_path.as_deref() == Some(path) && self.cached_texture.is_some() {
+        if self.cached_path.as_deref() == Some(path) && self.has_valid_preview {
             return;
         }
 
         self.cached_path = Some(path.to_path_buf());
-        self.cached_texture = None;
+        self.has_valid_preview = false;
         self.cached_size = (0, 0);
 
         if let Some((w, h, color_image)) = decode_png_to_egui(path) {
-            let tex = ctx.load_texture(
-                format!("gallery_preview_{}", path.display()),
-                color_image,
-                egui::TextureOptions::NEAREST,
-            );
             self.cached_size = (w, h);
-            self.cached_texture = Some(tex);
+            self.has_valid_preview = true;
+            if let Some(tex) = &mut self.cached_texture {
+                tex.set(color_image, egui::TextureOptions::NEAREST);
+            } else {
+                let tex = ctx.load_texture(
+                    "rustbox_gallery_preview",
+                    color_image,
+                    egui::TextureOptions::NEAREST,
+                );
+                self.cached_texture = Some(tex);
+            }
         }
     }
 }
