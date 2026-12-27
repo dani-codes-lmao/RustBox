@@ -9,6 +9,7 @@ mod emulation;
 mod file_explorer;
 mod fpscap;
 mod fullscreen;
+mod gallery;
 mod layout;
 mod loadingscreen;
 mod playback;
