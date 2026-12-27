@@ -13,7 +13,10 @@ use super::recent_roms::RecentRoms;
 use super::screen_dirty::ScreenRenderer;
 use super::settings::Settings;
 use renderer::render_loading_screen;
-use steps::{execute_boot_step, BootProgress, TOTAL_BOOT_STEPS};
+use steps::{
+    describe_upcoming_step, execute_boot_step, format_rom_scan_line, BootProgress,
+    TOTAL_BOOT_STEPS,
+};
 
 pub struct BootAssets {
     pub settings: Settings,
@@ -35,6 +38,8 @@ pub struct BootStaging {
 
 pub struct LoadingScreen {
     step: usize,
+    tick: usize,
+    status_text: String,
     progress: BootProgress,
     rendered_frames: u32,
     visible_since: Option<Instant>,
@@ -46,6 +51,8 @@ impl LoadingScreen {
     pub fn new() -> Self {
         Self {
             step: 0,
+            tick: 0,
+            status_text: describe_upcoming_step(0),
             progress: BootProgress::new_random(),
             rendered_frames: 0,
             visible_since: None,
@@ -63,18 +70,34 @@ impl LoadingScreen {
 
     pub fn update(&mut self, ctx: &egui::Context) -> Option<BootAssets> {
         self.rendered_frames = self.rendered_frames.saturating_add(1);
+        self.tick = self.tick.saturating_add(1);
         let now = Instant::now();
 
         if self.rendered_frames >= 8 {
             let visible_start = *self.visible_since.get_or_insert(now);
             let last_step = *self.last_step_at.get_or_insert(now);
 
+            if self.step == 4 {
+                self.status_text = format_rom_scan_line(self.tick);
+            }
+
+            let step_delay = if self.step == 4 {
+                Duration::from_millis(420)
+            } else {
+                Duration::from_millis(240)
+            };
+
             let ready_for_next = now.duration_since(visible_start) >= Duration::from_millis(250)
-                && now.duration_since(last_step) >= Duration::from_millis(220);
+                && now.duration_since(last_step) >= step_delay;
 
             if ready_for_next && self.step < TOTAL_BOOT_STEPS {
-                execute_boot_step(self.step, ctx, &mut self.staging);
+                let completed_msg = execute_boot_step(self.step, ctx, &mut self.staging);
                 self.step += 1;
+                self.status_text = if self.step < TOTAL_BOOT_STEPS {
+                    describe_upcoming_step(self.step)
+                } else {
+                    completed_msg
+                };
                 self.last_step_at = Some(Instant::now());
             }
 
@@ -93,13 +116,8 @@ impl LoadingScreen {
             }
         }
 
-        let elapsed_secs = self
-            .visible_since
-            .map(|t| now.duration_since(t).as_secs_f32())
-            .unwrap_or(0.0_f32);
-
         let percent = self.progress.percent_at(self.step);
-        render_loading_screen(ctx, self.step, percent, elapsed_secs, false);
+        render_loading_screen(ctx, percent, &self.status_text, false);
         ctx.request_repaint();
         None
     }
@@ -108,6 +126,8 @@ impl LoadingScreen {
 pub struct SlowMoReplay {
     active: bool,
     step: usize,
+    tick: usize,
+    status_text: String,
     progress: BootProgress,
     started_at: Instant,
     last_step_at: Instant,
@@ -119,6 +139,8 @@ impl SlowMoReplay {
         Self {
             active: false,
             step: 0,
+            tick: 0,
+            status_text: describe_upcoming_step(0),
             progress: BootProgress::new_random(),
             started_at: now,
             last_step_at: now,
@@ -129,6 +151,8 @@ impl SlowMoReplay {
         let now = Instant::now();
         self.active = true;
         self.step = 0;
+        self.tick = 0;
+        self.status_text = describe_upcoming_step(0);
         self.progress = BootProgress::new_random();
         self.started_at = now;
         self.last_step_at = now;
@@ -143,11 +167,21 @@ impl SlowMoReplay {
             return;
         }
 
+        self.tick = self.tick.saturating_add(1);
         let now = Instant::now();
-        let step_interval = Duration::from_millis(750);
+        let step_interval = if self.step == 4 {
+            Duration::from_millis(1400)
+        } else {
+            Duration::from_millis(750)
+        };
+
+        if self.step == 4 && self.tick.is_multiple_of(3) {
+            self.status_text = format_rom_scan_line(self.tick / 3);
+        }
 
         if self.step < TOTAL_BOOT_STEPS && now.duration_since(self.last_step_at) >= step_interval {
             self.step += 1;
+            self.status_text = describe_upcoming_step(self.step);
             self.last_step_at = now;
         }
 
@@ -158,9 +192,9 @@ impl SlowMoReplay {
             return;
         }
 
-        let elapsed_secs = now.duration_since(self.started_at).as_secs_f32();
+        let _ = self.started_at;
         let percent = self.progress.percent_at(self.step);
-        render_loading_screen(ctx, self.step, percent, elapsed_secs, true);
+        render_loading_screen(ctx, percent, &self.status_text, true);
         ctx.request_repaint();
     }
 }
