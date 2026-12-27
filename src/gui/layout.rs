@@ -5,6 +5,7 @@ use super::playback::PlaybackControl;
 use super::recent_roms::RecentRoms;
 use super::restart::render_restart_button;
 use super::save_states::SaveStateControl;
+use super::screenshots::ScreenshotControl;
 use super::settings::{Settings, SettingsChanges};
 use super::ConsoleType;
 use crate::consoles::roms::load::{load_builtin, open_external_rom, LoadedRom};
@@ -34,6 +35,7 @@ pub fn render_top_bar(
     rom_name: &str,
     playback: &mut PlaybackControl,
     save_states: &mut SaveStateControl,
+    screenshots: &mut ScreenshotControl,
     selected_console: ConsoleType,
     rom_explorer: &mut RomExplorer,
     recent_roms: &mut RecentRoms,
@@ -74,6 +76,8 @@ pub fn render_top_bar(
             }
 
             save_states.render_controls(ui, rom_loaded, rom_name);
+
+            screenshots.render_button(ui, rom_loaded);
 
             if ui.button("🔄 Reset").clicked() {
                 actions.reset = true;
@@ -130,6 +134,7 @@ pub fn render_status_bar(
     rom_loaded: bool,
     playback: &PlaybackControl,
     save_states: &mut SaveStateControl,
+    screenshots: &mut ScreenshotControl,
 ) {
     egui::TopBottomPanel::bottom("status_bar").show(ctx, |ui| {
         ui.horizontal(|ui| {
@@ -138,6 +143,7 @@ pub fn render_status_bar(
             ui.label(format!("ROM: {}", rom_name));
             playback.render_status_badge(ui, rom_loaded);
             save_states.render_status_badge(ui);
+            screenshots.render_status_badge(ui);
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let res_label = display_options.format_scaled_resolution(canvas_size, resolution);
