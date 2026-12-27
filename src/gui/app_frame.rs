@@ -107,8 +107,12 @@ impl ActiveRustBox {
             resolution,
         );
 
-        self.settings
-            .render_overlays(ctx, self.rom_loaded, self.runner.game_fps);
+        self.settings.render_overlays(
+            ctx,
+            self.rom_loaded,
+            self.runner.loop_fps,
+            self.runner.game_fps,
+        );
 
         if let Some(dropped_rom) = handle_drag_and_drop(ctx) {
             self.apply_loaded_rom(dropped_rom);
