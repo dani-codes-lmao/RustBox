@@ -1,12 +1,10 @@
-use super::steps::current_step_status;
 use super::widgets::draw_progress_bar;
 use eframe::egui;
 
 pub fn render_loading_screen(
     ctx: &egui::Context,
-    step: usize,
     percent: u32,
-    _elapsed_secs: f32,
+    status_text: &str,
     slow_mo: bool,
 ) {
     let clamped_percent = percent.min(100);
@@ -26,7 +24,7 @@ pub fn render_loading_screen(
         .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
         .order(egui::Order::Tooltip)
         .show(ctx, |ui| {
-            ui.set_width(540.0_f32);
+            ui.set_width(580.0_f32);
             ui.vertical_centered(|ui| {
                 if slow_mo {
                     ui.label(
@@ -57,13 +55,9 @@ pub fn render_loading_screen(
                 ui.add_space(14.0_f32);
 
                 ui.label(
-                    egui::RichText::new(format!(
-                        "{}%  —  {}...",
-                        clamped_percent,
-                        current_step_status(step)
-                    ))
-                    .size(14.0_f32)
-                    .color(egui::Color32::from_rgb(200, 200, 200)),
+                    egui::RichText::new(format!("{}%  —  {}", clamped_percent, status_text))
+                        .size(14.0_f32)
+                        .color(egui::Color32::from_rgb(200, 200, 200)),
                 );
             });
         });
