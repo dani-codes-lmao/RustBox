@@ -7,6 +7,7 @@ pub const SETTINGS_FILE_NAME: &str = "settings.json";
 pub struct StoredSettings {
     pub graphics_api: String,
     pub vsync: bool,
+    pub delta_lock: bool,
     pub integer_scaling: bool,
     pub scale_factor: String,
     pub screen_filter: String,
@@ -27,6 +28,7 @@ impl Default for StoredSettings {
         Self {
             graphics_api: "auto".to_string(),
             vsync: true,
+            delta_lock: true,
             integer_scaling: false,
             scale_factor: "auto".to_string(),
             screen_filter: "none".to_string(),
@@ -101,6 +103,9 @@ impl StoredSettings {
         if let Some(v) = extract_bool(&raw, "vsync") {
             out.vsync = v;
         }
+        if let Some(v) = extract_bool(&raw, "delta_lock") {
+            out.delta_lock = v;
+        }
         if let Some(v) = extract_bool(&raw, "integer_scaling") {
             out.integer_scaling = v;
         }
@@ -162,6 +167,7 @@ impl StoredSettings {
             escape_json(&self.graphics_api)
         ));
         json.push_str(&format!("  \"vsync\": {},\n", self.vsync));
+        json.push_str(&format!("  \"delta_lock\": {},\n", self.delta_lock));
         json.push_str(&format!(
             "  \"integer_scaling\": {},\n",
             self.integer_scaling
