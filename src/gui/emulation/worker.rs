@@ -80,11 +80,16 @@ pub fn run_worker(
         } else {
             shared.speed_multiplier.load(Ordering::Relaxed).max(1)
         };
+        let delta_locked = shared.delta_lock.load(Ordering::Relaxed);
 
         let frames_to_step: u32 = if step_once {
             emu_accumulator_secs = 0.0;
             last_tick_instant = Instant::now();
             1
+        } else if !delta_locked {
+            emu_accumulator_secs = 0.0;
+            last_tick_instant = Instant::now();
+            speed
         } else {
             let now = Instant::now();
             let raw_dt = now
