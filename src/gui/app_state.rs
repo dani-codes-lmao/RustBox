@@ -1,6 +1,7 @@
 use super::emulation::EmulationRunner;
 use super::file_explorer::RomExplorer;
 use super::fullscreen::Fullscreen;
+use super::gallery::ScreenshotGallery;
 use super::loadingscreen::{BootAssets, SlowMoReplay};
 use super::playback::PlaybackControl;
 use super::recent_roms::RecentRoms;
@@ -24,6 +25,7 @@ pub(super) struct ActiveRustBox {
     pub(super) playback: PlaybackControl,
     pub(super) save_states: SaveStateControl,
     pub(super) screenshots: ScreenshotControl,
+    pub(super) gallery: ScreenshotGallery,
     pub(super) fullscreen: Fullscreen,
     pub(super) rom_name: String,
     pub(super) last_rom_data: Option<Vec<u8>>,
@@ -45,6 +47,7 @@ impl ActiveRustBox {
             playback: PlaybackControl::new(),
             save_states: SaveStateControl::new(),
             screenshots: ScreenshotControl::new(),
+            gallery: ScreenshotGallery::new(),
             fullscreen: Fullscreen::new(),
             rom_name: "No ROM Loaded".to_string(),
             last_rom_data: None,
