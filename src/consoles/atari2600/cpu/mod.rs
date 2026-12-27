@@ -1,7 +1,9 @@
 mod addressing;
+mod arithmetic;
+mod control;
 mod load_store;
-mod math_logic;
-mod shifts_control;
+mod logic;
+mod shifts;
 
 use crate::consoles::atari2600::bus::AtariBus;
 use crate::state_codec::{StateReader, StateWriter};
@@ -121,9 +123,13 @@ impl Cpu6507 {
         let opcode = self.fetch_byte(bus);
         let elapsed = if let Some(c) = self.exec_load_store(opcode, bus) {
             c
-        } else if let Some(c) = self.exec_math_logic(opcode, bus) {
+        } else if let Some(c) = self.exec_arithmetic(opcode, bus) {
             c
-        } else if let Some(c) = self.exec_shifts_control(opcode, bus) {
+        } else if let Some(c) = self.exec_logic(opcode, bus) {
+            c
+        } else if let Some(c) = self.exec_shifts(opcode, bus) {
+            c
+        } else if let Some(c) = self.exec_control(opcode, bus) {
             c
         } else {
             self.exec_unofficial_nop(opcode, bus)
@@ -166,7 +172,7 @@ impl Cpu6507 {
                 let _ = bus.read(addr);
                 4 + u32::from(crossed)
             }
-            // LAX (unofficial LDA + LDX) occasionally used in demos/homebrews
+            // LAX (unofficial LDA + LDX)
             0xA7 => {
                 let (addr, _) = self.resolve_addr(AddrMode::Zp, bus);
                 let val = bus.read(addr);
@@ -285,4 +291,3 @@ impl Cpu6507 {
         true
     }
 }
-
