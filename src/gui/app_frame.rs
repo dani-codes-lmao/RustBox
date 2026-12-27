@@ -23,6 +23,7 @@ impl ActiveRustBox {
                 &mut self.playback,
                 &mut self.save_states,
                 &mut self.screenshots,
+                &mut self.gallery,
                 self.selected_console,
                 &mut self.rom_explorer,
                 &mut self.recent_roms,
@@ -74,12 +75,14 @@ impl ActiveRustBox {
         let core_name = frame.core_name;
         let resolution = frame.resolution;
 
-        self.screenshots.capture_if_requested(
+        if self.screenshots.capture_if_requested(
             self.rom_loaded,
             &self.rom_name,
             resolution,
             &frame.pixels,
-        );
+        ) {
+            self.gallery.refresh();
+        }
 
         let texture = self
             .screen
@@ -107,6 +110,8 @@ impl ActiveRustBox {
             texture,
             resolution,
         );
+
+        self.gallery.render_window(ctx);
 
         self.settings.render_overlays(
             ctx,
