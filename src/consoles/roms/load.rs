@@ -15,7 +15,7 @@ pub struct LoadedRom {
 pub fn is_supported_extension(ext: &str) -> bool {
     matches!(
         ext.to_ascii_lowercase().as_str(),
-        "ch8" | "gb" | "gbc" | "nes" | "a26" | "bin"
+        "ch8" | "gb" | "gbc" | "nes" | "a26" | "bin" | "ody" | "odyssey"
     )
 }
 
@@ -73,12 +73,16 @@ pub fn load_from_bytes(file_name: &str, data: Vec<u8>) -> Option<LoadedRom> {
 
 pub fn open_external_rom() -> Option<LoadedRom> {
     let path = FileDialog::new()
-        .add_filter("All Supported ROMs", &["ch8", "gb", "gbc", "nes", "a26", "bin"])
+        .add_filter(
+            "All Supported ROMs",
+            &["ch8", "gb", "gbc", "nes", "a26", "bin", "ody", "odyssey"],
+        )
         .add_filter("CHIP-8 ROMs", &["ch8"])
         .add_filter("Game Boy ROMs", &["gb"])
         .add_filter("Game Boy Color ROMs", &["gbc"])
         .add_filter("NES ROMs", &["nes"])
         .add_filter("Atari 2600 ROMs", &["a26", "bin"])
+        .add_filter("Magnavox Odyssey Cards", &["ody", "odyssey"])
         .set_title("Load ROM into RustBox")
         .pick_file()?;
 
