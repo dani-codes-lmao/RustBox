@@ -60,7 +60,7 @@ fn describe_hovered_files(hovered: &[egui::HoveredFile]) -> (bool, String) {
 
     (
         false,
-        "Unsupported file — drop a .ch8, .gb, .gbc, .nes, .a26, or .bin ROM".to_string(),
+        "Unsupported file — drop a .ch8, .gb, .gbc, .nes, .a26, .bin, or .ody ROM".to_string(),
     )
 }
 
