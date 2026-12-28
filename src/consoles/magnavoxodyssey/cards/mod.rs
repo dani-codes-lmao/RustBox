@@ -3,9 +3,6 @@ pub mod presets;
 use presets::{JumperCardConfig, OFFICIAL_CARDS};
 
 pub fn parse_card_rom(data: &[u8]) -> JumperCardConfig {
-    // Supports:
-    // 1. Text .ody / .odyssey files starting with "CARD=1".."CARD=12" or a single byte 1..=12
-    // 2. Fallback to Card #1 (Table Tennis) if empty or unrecognized
     if data.is_empty() {
         return OFFICIAL_CARDS[0];
     }
@@ -18,22 +15,23 @@ pub fn parse_card_rom(data: &[u8]) -> JumperCardConfig {
     }
 
     if let Ok(text) = std::str::from_utf8(data) {
-        for line in text.lines() {
-            let trimmed = line.trim();
-            if let Some(rest) = trimmed.strip_prefix("CARD=") {
-                if let Ok(num) = rest.trim().parse::<u8>() {
-                    if (1..=12).contains(&num) {
-                        return OFFICIAL_CARDS[(num - 1) as usize];
-                    }
+        // Extract first integer 1..=12 anywhere in the file (supports "CARD=10", "#10", "Card 10", or "10")
+        let mut num_acc = 0u32;
+        let mut in_digits = false;
+        for ch in text.chars() {
+            if let Some(d) = ch.to_digit(10) {
+                in_digits = true;
+                num_acc = num_acc * 10 + d;
+            } else if in_digits {
+                if (1..=12).contains(&num_acc) {
+                    return OFFICIAL_CARDS[(num_acc - 1) as usize];
                 }
+                num_acc = 0;
+                in_digits = false;
             }
         }
-        // Also match card number anywhere in title/header
-        for card in &OFFICIAL_CARDS {
-            let tag = format!("#{}", card.card_number);
-            if text.contains(&tag) {
-                return *card;
-            }
+        if in_digits && (1..=12).contains(&num_acc) {
+            return OFFICIAL_CARDS[(num_acc - 1) as usize];
         }
     }
 
