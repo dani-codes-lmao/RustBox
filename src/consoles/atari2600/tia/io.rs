@@ -20,7 +20,15 @@ impl Tia {
     pub fn read(&self, reg: u16) -> u8 {
         match reg & 0x0F {
             0x00..=0x07 => self.regs.collisions[(reg & 0x07) as usize],
-            0x08..=0x0B => 0x00,
+            0x08 | 0x09 => {
+                // INPT0 / INPT1: Paddle RC capacitor threshold (bit 7 = 1 once charged)
+                if (self.regs.vblank & 0x80) == 0 && self.paddle_charge >= self.paddle_threshold {
+                    0x80
+                } else {
+                    0x00
+                }
+            }
+            0x0A | 0x0B => 0x80,
             0x0C => {
                 if self.fire_p0 {
                     0x00
@@ -40,7 +48,6 @@ impl Tia {
     pub fn write(&mut self, reg: u16, val: u8) {
         match reg & 0x3F {
             0x00 => {
-                // VSYNC: bit 1 transitions 0 -> 1 restart vertical beam at top of frame
                 let prev_vsync = (self.regs.vsync & 0x02) != 0;
                 let next_vsync = (val & 0x02) != 0;
                 self.regs.vsync = val;
@@ -50,7 +57,13 @@ impl Tia {
                     self.frame_complete = true;
                 }
             }
-            0x01 => self.regs.vblank = val,
+            0x01 => {
+                self.regs.vblank = val;
+                if (val & 0x80) != 0 {
+                    // Bit 7 dumps paddle capacitors to ground
+                    self.paddle_charge = 0;
+                }
+            }
             0x02 => self.wsync_halt = true,
             0x03 => {
                 self.color_clock = 0;
