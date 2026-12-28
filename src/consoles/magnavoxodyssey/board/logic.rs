@@ -48,23 +48,20 @@ impl DtlLogicState {
         self.ball.visible = card.show_ball;
         self.english_voltage = 0.0_f32;
 
-        if card.ball_speed_x == 0.0_f32 {
-            self.ball.x = 160.0_f32;
-            self.ball.y = 120.0_f32;
-            self.ball_vx = 0.0_f32;
-            self.ball_vy = 0.0_f32;
-            self.ball_in_play = false;
-            return;
-        }
+        let speed = if card.ball_speed_x > 0.0_f32 {
+            card.ball_speed_x
+        } else {
+            2.4_f32
+        };
 
         if self.p1_serves_next {
             self.ball.x = self.p1.x + 12.0_f32;
             self.ball.y = self.p1.y;
-            self.ball_vx = card.ball_speed_x.abs();
+            self.ball_vx = speed;
         } else {
             self.ball.x = self.p2.x - 12.0_f32;
             self.ball.y = self.p2.y;
-            self.ball_vx = -card.ball_speed_x.abs();
+            self.ball_vx = -speed;
         }
         self.ball_vy = 0.35_f32;
         self.ball_in_play = true;
@@ -126,6 +123,21 @@ impl DtlLogicState {
             self.p2.visible = false;
         }
 
+        // Touching the stationary ball with Player 1 immediately launches it
+        if self.ball.visible && !self.ball_in_play && self.ball.overlaps(&self.p1) {
+            let speed = if card.ball_speed_x > 0.0_f32 {
+                card.ball_speed_x
+            } else {
+                2.4_f32
+            };
+            self.ball.x = self.p1.x + self.p1.half_w + self.ball.half_w + 1.0_f32;
+            self.ball_vx = speed;
+            let offset = (self.ball.y - self.p1.y) / self.p1.half_h;
+            self.ball_vy = offset * 1.4_f32;
+            self.ball_in_play = true;
+            self.p1_serves_next = false;
+        }
+
         if !self.ball.visible || !self.ball_in_play {
             return;
         }
@@ -163,6 +175,12 @@ impl DtlLogicState {
             }
         }
 
+        let hit_speed = if card.ball_speed_x > 0.0_f32 {
+            card.ball_speed_x.abs()
+        } else {
+            2.4_f32
+        };
+
         // Player 1 & Player 2 diode coincidence gates
         if self.ball_vx < 0.0_f32 && self.ball.overlaps(&self.p1) {
             if card.extinguish_on_hit {
@@ -171,7 +189,7 @@ impl DtlLogicState {
                 return;
             }
             self.ball.x = self.p1.x + self.p1.half_w + self.ball.half_w + 1.0_f32;
-            self.ball_vx = card.ball_speed_x.abs();
+            self.ball_vx = hit_speed;
             let offset = (self.ball.y - self.p1.y) / self.p1.half_h;
             self.ball_vy = offset * 1.4_f32;
             self.p1_serves_next = false;
@@ -182,7 +200,7 @@ impl DtlLogicState {
                 return;
             }
             self.ball.x = self.p2.x - self.p2.half_w - self.ball.half_w - 1.0_f32;
-            self.ball_vx = -card.ball_speed_x.abs();
+            self.ball_vx = -hit_speed;
             let offset = (self.ball.y - self.p2.y) / self.p2.half_h;
             self.ball_vy = offset * 1.4_f32;
             self.p1_serves_next = true;
