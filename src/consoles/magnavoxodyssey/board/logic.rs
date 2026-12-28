@@ -12,6 +12,10 @@ pub struct DtlLogicState {
     pub ball_in_play: bool,
     pub p1_serves_next: bool,
     pub ai_phase: f32,
+    pub score_p1: u8,
+    pub score_p2: u8,
+    pub round_pause_frames: u16,
+    pub match_over_reset: bool,
 }
 
 impl DtlLogicState {
@@ -26,6 +30,10 @@ impl DtlLogicState {
             ball_in_play: false,
             p1_serves_next: true,
             ai_phase: 0.0_f32,
+            score_p1: 0,
+            score_p2: 0,
+            round_pause_frames: 0,
+            match_over_reset: false,
         };
         s.apply_card_layout(card);
         s
@@ -40,9 +48,19 @@ impl DtlLogicState {
         self.english_voltage = 0.0_f32;
         self.ball_in_play = false;
         self.p1_serves_next = true;
+        self.score_p1 = 0;
+        self.score_p2 = 0;
+        self.round_pause_frames = 0;
+        self.match_over_reset = false;
     }
 
     pub fn serve_ball(&mut self, card: &JumperCardConfig) {
+        if self.match_over_reset {
+            self.score_p1 = 0;
+            self.score_p2 = 0;
+            self.match_over_reset = false;
+        }
+        self.round_pause_frames = 0;
         self.p1.visible = card.show_p1;
         self.p2.visible = card.show_p2;
         self.ball.visible = card.show_ball;
@@ -112,6 +130,15 @@ impl DtlLogicState {
             } else {
                 self.english_voltage *= 0.94_f32;
             }
+        }
+
+        // Handle post-point score banner countdown & auto-start next round
+        if self.round_pause_frames > 0 {
+            self.round_pause_frames -= 1;
+            if self.round_pause_frames == 0 || ctrl.p1_reset {
+                self.serve_ball(card);
+            }
+            return;
         }
 
         if ctrl.p1_reset {
@@ -206,10 +233,29 @@ impl DtlLogicState {
             self.p1_serves_next = true;
         }
 
-        // Off-screen horizontal extinguish (ball waits for Reset/Serve button like real 1972 hardware)
-        if self.ball.x < 0.0_f32 || self.ball.x > (SCREEN_W as f32) {
+        // Goal / out-of-bounds scoring (first to 3 points wins the set and starts a fresh 0-0 match)
+        if self.ball.x < 0.0_f32 {
             self.ball.visible = false;
             self.ball_in_play = false;
+            self.score_p2 = (self.score_p2 + 1).min(3);
+            self.p1_serves_next = true;
+            if self.score_p2 >= 3 {
+                self.match_over_reset = true;
+                self.round_pause_frames = 120;
+            } else {
+                self.round_pause_frames = 75;
+            }
+        } else if self.ball.x > (SCREEN_W as f32) {
+            self.ball.visible = false;
+            self.ball_in_play = false;
+            self.score_p1 = (self.score_p1 + 1).min(3);
+            self.p1_serves_next = false;
+            if self.score_p1 >= 3 {
+                self.match_over_reset = true;
+                self.round_pause_frames = 120;
+            } else {
+                self.round_pause_frames = 75;
+            }
         }
     }
 }
