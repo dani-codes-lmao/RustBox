@@ -10,7 +10,8 @@ impl ActiveRustBox {
             ConsoleType::GameBoy
             | ConsoleType::GameBoyColor
             | ConsoleType::Nes
-            | ConsoleType::Atari2600 => self.settings.gb_palette.colors(),
+            | ConsoleType::Atari2600
+            | ConsoleType::MagnavoxOdyssey => self.settings.gb_palette.colors(),
         }
     }
 
@@ -39,6 +40,7 @@ impl ActiveRustBox {
             "gbc" => ConsoleType::GameBoyColor,
             "nes" => ConsoleType::Nes,
             "a26" | "bin" => ConsoleType::Atari2600,
+            "ody" | "odyssey" => ConsoleType::MagnavoxOdyssey,
             _ => return,
         };
 
