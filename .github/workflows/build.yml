@@ -23,10 +23,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Install MinGW cross-compiler & zip
+      - name: Install MinGW cross-compiler, zip & osslsigncode
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends gcc-mingw-w64-x86-64 zip
+          sudo apt-get install -y -qq --no-install-recommends gcc-mingw-w64-x86-64 zip osslsigncode openssl
 
       - name: Install Rust toolchain with Windows target
         uses: dtolnay/rust-toolchain@stable
@@ -85,7 +85,7 @@ jobs:
           CARGO_INCREMENTAL: "0"
         run: cargo build --release --target x86_64-pc-windows-gnu
 
-      - name: Package Release ZIP
+      - name: Package & Sign Release ZIP
         run: |
           mkdir -p dist/symbols dist/release
 
@@ -98,7 +98,20 @@ jobs:
             x86_64-w64-mingw32-objcopy --add-gnu-debuglink=rustbox.dbg rustbox.exe
           )
 
-          cp dist/symbols/rustbox.exe dist/release/rustbox.exe
+          openssl req -x509 -newkey rsa:2048 -nodes \
+            -keyout dist/symbols/codesign.key \
+            -out dist/release/rustbox-codesign.cer \
+            -days 3650 \
+            -subj "/CN=RustBox Emulator/O=RustBox Open Source"
+
+          osslsigncode sign \
+            -certs dist/release/rustbox-codesign.cer \
+            -key dist/symbols/codesign.key \
+            -n "RustBox Multi-Console Emulator" \
+            -h sha256 \
+            -in dist/symbols/rustbox.exe \
+            -out dist/release/rustbox.exe
+
           (cd dist/release && zip -r ../../rustbox-windows.zip .)
 
       - name: After-Test (Verify Archive & Symbols)
