@@ -84,6 +84,7 @@ impl Console for Atari2600 {
             .riot
             .set_inputs(up, down, left, right, reset, select);
         self.bus.tia.set_fire(fire);
+        self.bus.tia.update_paddle(left, right);
     }
 
     fn load_rom(&mut self, data: &[u8]) {
