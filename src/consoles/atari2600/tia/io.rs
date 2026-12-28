@@ -4,10 +4,9 @@ use crate::consoles::atari2600::tia::Tia;
 impl Tia {
     #[inline]
     pub(super) fn strobe_x(&self) -> i32 {
-        // 68 color clocks of HBLANK precede the 160 visible pixels; +5 accounts for reset latch delay
         let vis = (self.color_clock as i32) - 68;
         if vis < 0 {
-            0
+            3
         } else {
             (vis + 5).rem_euclid(160)
         }
@@ -45,8 +44,7 @@ impl Tia {
                 let prev_vsync = (self.regs.vsync & 0x02) != 0;
                 let next_vsync = (val & 0x02) != 0;
                 self.regs.vsync = val;
-                if !prev_vsync && next_vsync && self.scanline > 100 {
-                    // Auto-detect PAL (~312 lines) vs NTSC (~262 lines)
+                if !prev_vsync && next_vsync && self.scanline > 200 {
                     self.is_pal = self.scanline > 285;
                     self.scanline = 0;
                     self.frame_complete = true;
