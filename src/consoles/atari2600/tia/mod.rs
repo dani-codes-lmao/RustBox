@@ -6,15 +6,13 @@ mod render;
 
 use crate::consoles::atari2600::tia::audio::TiaAudio;
 use crate::consoles::atari2600::tia::registers::TiaRegisters;
-use crate::consoles::atari2600::tia::render::{render_scanline, SCREEN_W};
+use crate::consoles::atari2600::tia::render::{render_pixel, SCREEN_W};
 use crate::state_codec::{StateReader, StateWriter};
 
 pub const VISIBLE_HEIGHT: usize = 192;
 pub const FRAME_PIXELS: usize = SCREEN_W * VISIBLE_HEIGHT;
 const COLOR_CLOCKS_PER_LINE: u32 = 228;
-const VBLANK_LINES: u32 = 40;
-const VISIBLE_END_LINE: u32 = VBLANK_LINES + (VISIBLE_HEIGHT as u32);
-const TOTAL_NTSC_LINES: u32 = 262;
+const HBLANK_CLOCKS: u32 = 68;
 
 pub struct Tia {
     pub regs: TiaRegisters,
@@ -22,6 +20,7 @@ pub struct Tia {
     pub frame_buffer: Vec<u32>,
     pub wsync_halt: bool,
     pub frame_complete: bool,
+    pub(super) is_pal: bool,
     pub(super) scanline: u32,
     pub(super) color_clock: u32,
     pub(super) pos_p0: i32,
@@ -46,6 +45,7 @@ impl Tia {
             frame_buffer: vec![0x000000; FRAME_PIXELS],
             wsync_halt: false,
             frame_complete: false,
+            is_pal: false,
             scanline: 0,
             color_clock: 0,
             pos_p0: 0,
@@ -63,6 +63,7 @@ impl Tia {
         self.frame_buffer.fill(0x000000);
         self.wsync_halt = false;
         self.frame_complete = false;
+        self.is_pal = false;
         self.scanline = 0;
         self.color_clock = 0;
         self.pos_p0 = 0;
@@ -80,38 +81,46 @@ impl Tia {
 
     pub fn step_color_clocks(&mut self, clocks: u32) {
         self.audio.step_color_clocks(clocks);
-        self.color_clock += clocks;
+        let vblank_top = if self.is_pal { 68 } else { 40 };
+        let visible_bottom = vblank_top + (VISIBLE_HEIGHT as u32);
+        let max_lines = if self.is_pal { 312 } else { 262 };
 
-        while self.color_clock >= COLOR_CLOCKS_PER_LINE {
-            self.color_clock -= COLOR_CLOCKS_PER_LINE;
-            self.wsync_halt = false;
-
-            if self.regs.resmp0 {
-                self.pos_m0 = (self.pos_p0 + 4).rem_euclid(160);
-            }
-            if self.regs.resmp1 {
-                self.pos_m1 = (self.pos_p1 + 4).rem_euclid(160);
-            }
-
-            if (VBLANK_LINES..VISIBLE_END_LINE).contains(&self.scanline) {
-                let y = (self.scanline - VBLANK_LINES) as usize;
-                let row_start = y * SCREEN_W;
-                let row_end = row_start + SCREEN_W;
-                render_scanline(
+        for _ in 0..clocks {
+            if self.color_clock >= HBLANK_CLOCKS
+                && (vblank_top..visible_bottom).contains(&self.scanline)
+            {
+                let x = (self.color_clock - HBLANK_CLOCKS) as usize;
+                let y = (self.scanline - vblank_top) as usize;
+                let rgb = render_pixel(
                     &mut self.regs,
+                    x,
                     self.pos_p0,
                     self.pos_p1,
                     self.pos_m0,
                     self.pos_m1,
                     self.pos_bl,
-                    &mut self.frame_buffer[row_start..row_end],
+                    self.is_pal,
                 );
+                self.frame_buffer[y * SCREEN_W + x] = rgb;
             }
 
-            self.scanline += 1;
-            if self.scanline >= TOTAL_NTSC_LINES {
-                self.scanline = 0;
-                self.frame_complete = true;
+            self.color_clock += 1;
+            if self.color_clock >= COLOR_CLOCKS_PER_LINE {
+                self.color_clock = 0;
+                self.wsync_halt = false;
+
+                if self.regs.resmp0 {
+                    self.pos_m0 = (self.pos_p0 + 4).rem_euclid(160);
+                }
+                if self.regs.resmp1 {
+                    self.pos_m1 = (self.pos_p1 + 4).rem_euclid(160);
+                }
+
+                self.scanline += 1;
+                if self.scanline >= max_lines {
+                    self.scanline = 0;
+                    self.frame_complete = true;
+                }
             }
         }
     }
@@ -120,6 +129,7 @@ impl Tia {
         self.regs.save_state(w);
         self.audio.save_state(w);
         w.write_bool(self.wsync_halt);
+        w.write_bool(self.is_pal);
         w.write_u32(self.scanline);
         w.write_u32(self.color_clock);
         w.write_u32(self.pos_p0 as u32);
@@ -136,6 +146,7 @@ impl Tia {
         }
         let (
             Some(wsync_halt),
+            Some(is_pal),
             Some(scanline),
             Some(color_clock),
             Some(pos_p0),
@@ -144,6 +155,7 @@ impl Tia {
             Some(pos_m1),
             Some(pos_bl),
         ) = (
+            r.read_bool(),
             r.read_bool(),
             r.read_u32(),
             r.read_u32(),
@@ -165,7 +177,9 @@ impl Tia {
         }
 
         self.wsync_halt = wsync_halt;
-        self.scanline = scanline % TOTAL_NTSC_LINES;
+        self.is_pal = is_pal;
+        let max_lines = if is_pal { 312 } else { 262 };
+        self.scanline = scanline % max_lines;
         self.color_clock = color_clock % COLOR_CLOCKS_PER_LINE;
         self.pos_p0 = (pos_p0 as i32).rem_euclid(160);
         self.pos_p1 = (pos_p1 as i32).rem_euclid(160);
