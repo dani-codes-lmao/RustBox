@@ -40,12 +40,12 @@ pub fn render_controls_window(
             ui.separator();
 
             ui.columns(2, |cols| {
-                // Left column: Game Boy / Game Boy Color
-                cols[0].strong("Game Boy / Game Boy Color");
-                cols[0].add_space(4.0);
+                // Left column: GB / GBC / NES / Atari 2600
+                cols[0].strong("GB / GBC / NES / Atari 2600");
+                cols[0].add_space(4.0_f32);
                 egui::Grid::new("gb_controls_grid")
                     .num_columns(2)
-                    .spacing([12.0, 6.0])
+                    .spacing([12.0_f32, 6.0_f32])
                     .show(&mut cols[0], |ui| {
                         for (idx, label) in GB_ACTION_LABELS.iter().enumerate() {
                             ui.label(*label);
@@ -54,18 +54,27 @@ pub fn render_controls_window(
                                 config,
                                 BindingTarget::Gb(idx),
                                 config.gb[idx].name(),
-                                92.0,
+                                92.0_f32,
                             );
                             ui.end_row();
                         }
                     });
 
+                cols[0].add_space(4.0_f32);
+                cols[0].label(
+                    egui::RichText::new(
+                        "Atari 2600: D-Pad = Stick/Paddle | A = Fire | Select = Game Select | Start = Reset",
+                    )
+                    .weak()
+                    .size(11.0_f32),
+                );
+
                 // Right column: CHIP-8 4x4 Keypad
                 cols[1].strong("CHIP-8 Keypad");
-                cols[1].add_space(4.0);
+                cols[1].add_space(4.0_f32);
                 egui::Grid::new("chip8_controls_grid")
                     .num_columns(4)
-                    .spacing([6.0, 6.0])
+                    .spacing([6.0_f32, 6.0_f32])
                     .show(&mut cols[1], |ui| {
                         for (cell_idx, &chip8_idx) in CHIP8_KEYPAD_ORDER.iter().enumerate() {
                             let label = format!(
@@ -78,7 +87,7 @@ pub fn render_controls_window(
                                 config,
                                 BindingTarget::Chip8(chip8_idx),
                                 &label,
-                                68.0,
+                                68.0_f32,
                             );
                             if (cell_idx + 1) % 4 == 0 {
                                 ui.end_row();
@@ -114,7 +123,7 @@ fn render_bind_button(
     };
 
     let btn = egui::Button::new(text)
-        .min_size(egui::vec2(min_width, 22.0))
+        .min_size(egui::vec2(min_width, 22.0_f32))
         .selected(is_listening);
 
     if ui.add(btn).clicked() {
