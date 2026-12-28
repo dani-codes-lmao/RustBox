@@ -21,16 +21,15 @@ impl Tia {
     pub fn read(&self, reg: u16) -> u8 {
         match reg & 0x0F {
             0x00..=0x07 => self.regs.collisions[(reg & 0x07) as usize],
-            0x08..=0x0B => 0x00, // Paddle inputs (unconnected/charged)
+            0x08..=0x0B => 0x00,
             0x0C => {
-                // INPT4: P0 Fire button (active low in bit 7)
                 if self.fire_p0 {
                     0x00
                 } else {
                     0x80
                 }
             }
-            0x0D => 0x80, // INPT5: P1 Fire button (released)
+            0x0D => 0x80,
             _ => 0x00,
         }
     }
@@ -47,6 +46,8 @@ impl Tia {
                 let next_vsync = (val & 0x02) != 0;
                 self.regs.vsync = val;
                 if !prev_vsync && next_vsync && self.scanline > 100 {
+                    // Auto-detect PAL (~312 lines) vs NTSC (~262 lines)
+                    self.is_pal = self.scanline > 285;
                     self.scanline = 0;
                     self.frame_complete = true;
                 }
@@ -54,7 +55,6 @@ impl Tia {
             0x01 => self.regs.vblank = val,
             0x02 => self.wsync_halt = true,
             0x03 => {
-                // RSYNC: resets horizontal sync counter
                 self.color_clock = 0;
             }
             0x04 => self.regs.nusiz0 = val,
@@ -81,12 +81,10 @@ impl Tia {
             0x19 => self.audio.write_audv(0, val),
             0x1A => self.audio.write_audv(1, val),
             0x1B => {
-                // Writing GRP0 copies GRP1 -> GRP1_OLD
                 self.regs.grp0 = val;
                 self.regs.grp1_old = self.regs.grp1;
             }
             0x1C => {
-                // Writing GRP1 copies GRP0 -> GRP0_OLD and ENABL -> ENABL_OLD
                 self.regs.grp1 = val;
                 self.regs.grp0_old = self.regs.grp0;
                 self.regs.enabl_old = self.regs.enabl;
@@ -115,7 +113,6 @@ impl Tia {
                 }
             }
             0x2A => {
-                // HMOVE: apply horizontal motion offsets
                 self.pos_p0 = Self::apply_hm(self.pos_p0, self.regs.hmp0);
                 self.pos_p1 = Self::apply_hm(self.pos_p1, self.regs.hmp1);
                 self.pos_m0 = Self::apply_hm(self.pos_m0, self.regs.hmm0);
@@ -123,7 +120,6 @@ impl Tia {
                 self.pos_bl = Self::apply_hm(self.pos_bl, self.regs.hmbl);
             }
             0x2B => {
-                // HMCLR: clear all horizontal motion registers
                 self.regs.hmp0 = 0;
                 self.regs.hmp1 = 0;
                 self.regs.hmm0 = 0;
@@ -131,7 +127,6 @@ impl Tia {
                 self.regs.hmbl = 0;
             }
             0x2C => {
-                // CXCLR: clear all collision latches
                 self.regs.collisions = [0; 8];
             }
             _ => {}
