@@ -110,7 +110,6 @@ impl Riot6532 {
     }
 
     fn read_swcha(&self) -> u8 {
-        // Active-low P0 directions in bits 4..=7, P1 idle high in bits 0..=3
         let mut ext = 0xFFu8;
         if self.joy_up {
             ext &= !0x10;
@@ -129,7 +128,6 @@ impl Riot6532 {
 
     fn read_swchb(&self) -> u8 {
         // Bit 0: Reset (0 = pressed), Bit 1: Select (0 = pressed), Bit 3: Color (1 = Color)
-        // Bits 6 & 7: P0/P1 difficulty (0 = B / Amateur)
         let mut ext = 0x3Bu8;
         if self.sw_reset {
             ext &= !0x01;
@@ -142,16 +140,15 @@ impl Riot6532 {
 
     pub fn read_io(&mut self, addr: u16) -> u8 {
         match addr & 0x07 {
-            0x00 | 0x02 => self.read_swcha(),
+            0x00 => self.read_swcha(),
             0x01 => self.swacnt,
+            0x02 => self.read_swchb(),
             0x03 => self.swbcnt,
             0x04 | 0x06 => {
-                // Reading INTIM clears the timer interrupt flag
                 self.timer_irq_flag = false;
                 self.intim
             }
             0x05 | 0x07 => {
-                // Reading INSTAT returns flags in bits 7 and 6, then clears PA7 flag
                 let mut status = 0u8;
                 if self.timer_irq_flag {
                     status |= 0x80;
@@ -168,8 +165,9 @@ impl Riot6532 {
 
     pub fn peek_io(&self, addr: u16) -> u8 {
         match addr & 0x07 {
-            0x00 | 0x02 => self.read_swcha(),
+            0x00 => self.read_swcha(),
             0x01 => self.swacnt,
+            0x02 => self.read_swchb(),
             0x03 => self.swbcnt,
             0x04 | 0x06 => self.intim,
             0x05 | 0x07 => {
@@ -188,7 +186,6 @@ impl Riot6532 {
 
     pub fn write_io(&mut self, addr: u16, val: u8) {
         if (addr & 0x04) != 0 {
-            // Timer write: A4=1 (0x294..=0x297) enables timer IRQ, A4=0 (0x284..=0x287) disables
             self.prescaler = match addr & 0x03 {
                 0x00 => 1,
                 0x01 => 8,
