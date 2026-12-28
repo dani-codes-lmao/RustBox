@@ -75,6 +75,19 @@ fn count_gallery_screenshots() -> usize {
         .count()
 }
 
+fn format_console_breakdown() -> String {
+    let gb = BUILTIN_ROMS.iter().filter(|r| r.ext == "gb").count();
+    let gbc = BUILTIN_ROMS.iter().filter(|r| r.ext == "gbc").count();
+    let nes = BUILTIN_ROMS.iter().filter(|r| r.ext == "nes").count();
+    let a26 = BUILTIN_ROMS.iter().filter(|r| r.ext == "a26").count();
+    let ody = BUILTIN_ROMS.iter().filter(|r| r.ext == "ody").count();
+    let ch8 = BUILTIN_ROMS.iter().filter(|r| r.ext == "ch8").count();
+    format!(
+        "{} GB, {} GBC, {} NES, {} A26, {} ODY, {} CH8",
+        gb, gbc, nes, a26, ody, ch8
+    )
+}
+
 pub fn describe_upcoming_step(step: usize) -> String {
     match step {
         0 => {
@@ -111,15 +124,15 @@ pub fn describe_upcoming_step(step: usize) -> String {
         }
         5 => "Initializing stereo cpal audio output stream".to_string(),
         ROM_SCAN_STEP_INDEX => format_rom_scan_line(0),
-        7 => "Spawning rustbox-emu-worker thread".to_string(),
-        _ => "All systems ready — launching RustBox".to_string(),
+        7 => "Spawning 6-core rustbox-emu-worker thread".to_string(),
+        _ => "All 6 console cores ready — launching RustBox".to_string(),
     }
 }
 
 pub fn format_rom_scan_line(tick: usize) -> String {
     let total = BUILTIN_ROMS.len();
     if total == 0 {
-        return "Scanning bundled ROM catalog".to_string();
+        return "Scanning bundled ROM catalog (GB, GBC, NES, A26, ODY, CH8)".to_string();
     }
     let idx = (tick * 17) % total;
     let rom = &BUILTIN_ROMS[idx];
@@ -180,15 +193,19 @@ pub fn execute_boot_step(step: usize, ctx: &egui::Context, staging: &mut BootSta
         ROM_SCAN_STEP_INDEX => {
             staging.rom_explorer = Some(RomExplorer::new());
             staging.screen = Some(ScreenRenderer::new());
-            format!("Indexed {} bundled ROMs", BUILTIN_ROMS.len())
+            format!(
+                "Indexed {} ROMs ({})",
+                BUILTIN_ROMS.len(),
+                format_console_breakdown()
+            )
         }
         7 => {
             if let (Some(settings), Some(audio)) = (&staging.settings, &staging.audio) {
                 let palette = settings.chip8_palette.colors();
                 staging.runner = Some(EmulationRunner::new(ctx, palette, Arc::clone(audio)));
             }
-            "Emulation worker thread online".to_string()
+            "Emulation worker thread online (6 cores)".to_string()
         }
-        _ => "All systems ready".to_string(),
+        _ => "All 6 console cores ready".to_string(),
     }
 }
