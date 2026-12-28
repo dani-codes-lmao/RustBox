@@ -12,7 +12,7 @@ use crate::state_codec::{StateReader, StateWriter};
 
 const ATARI_STATE_MAGIC: &[u8; 8] = b"RBX_A261";
 const SCREEN_WIDTH: usize = 160;
-const NTSC_CPU_CYCLES_PER_FRAME: u32 = 19_912;
+const MAX_CPU_CYCLES_PER_FRAME: u32 = 25_500;
 
 pub struct Atari2600 {
     cpu: Cpu6507,
@@ -50,7 +50,7 @@ impl Console for Atari2600 {
         self.bus.tia.frame_complete = false;
         let mut cycles_ran = 0u32;
 
-        while !self.bus.tia.frame_complete && cycles_ran < NTSC_CPU_CYCLES_PER_FRAME + 512 {
+        while !self.bus.tia.frame_complete && cycles_ran < MAX_CPU_CYCLES_PER_FRAME {
             let cpu_cycles = if self.bus.tia.wsync_halt {
                 1
             } else {
