@@ -35,6 +35,7 @@ pub enum ConsoleType {
     GameBoyColor,
     Nes,
     Atari2600,
+    MagnavoxOdyssey,
 }
 
 enum AppBootState {
