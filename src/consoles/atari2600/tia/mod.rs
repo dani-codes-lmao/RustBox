@@ -30,6 +30,8 @@ pub struct Tia {
     pub(super) pos_m1: i32,
     pub(super) pos_bl: i32,
     pub(super) fire_p0: bool,
+    pub(super) paddle_threshold: u32,
+    pub(super) paddle_charge: u32,
 }
 
 impl Default for Tia {
@@ -55,6 +57,8 @@ impl Tia {
             pos_m1: 0,
             pos_bl: 0,
             fire_p0: false,
+            paddle_threshold: 20_000,
+            paddle_charge: 0,
         }
     }
 
@@ -73,6 +77,8 @@ impl Tia {
         self.pos_m1 = 0;
         self.pos_bl = 0;
         self.fire_p0 = false;
+        self.paddle_threshold = 20_000;
+        self.paddle_charge = 0;
     }
 
     #[inline]
@@ -80,8 +86,20 @@ impl Tia {
         self.fire_p0 = pressed;
     }
 
+    #[inline]
+    pub fn update_paddle(&mut self, left: bool, right: bool) {
+        if left && !right {
+            self.paddle_threshold = self.paddle_threshold.saturating_add(650).min(42_000);
+        } else if right && !left {
+            self.paddle_threshold = self.paddle_threshold.saturating_sub(650).max(1_500);
+        }
+    }
+
     pub fn step_color_clocks(&mut self, clocks: u32) {
         self.audio.step_color_clocks(clocks);
+        if (self.regs.vblank & 0x80) == 0 {
+            self.paddle_charge = self.paddle_charge.saturating_add(clocks);
+        }
 
         for _ in 0..clocks {
             let vblank_top = if self.is_pal { 68 } else { 40 };
