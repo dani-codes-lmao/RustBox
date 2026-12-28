@@ -2,6 +2,49 @@ use crate::consoles::magnavoxodyssey::board::logic::DtlLogicState;
 use crate::consoles::magnavoxodyssey::board::spots::{SCREEN_H, SCREEN_W};
 use crate::consoles::magnavoxodyssey::cards::presets::{JumperCardConfig, OverlayTheme};
 
+const DIGIT_BITMAPS: [[u8; 7]; 4] = [
+    // 0
+    [
+        0b11111,
+        0b10001,
+        0b10001,
+        0b10001,
+        0b10001,
+        0b10001,
+        0b11111,
+    ],
+    // 1
+    [
+        0b00100,
+        0b01100,
+        0b00100,
+        0b00100,
+        0b00100,
+        0b00100,
+        0b01110,
+    ],
+    // 2
+    [
+        0b11111,
+        0b00001,
+        0b00001,
+        0b11111,
+        0b10000,
+        0b10000,
+        0b11111,
+    ],
+    // 3
+    [
+        0b11111,
+        0b00001,
+        0b00001,
+        0b01111,
+        0b00001,
+        0b00001,
+        0b11111,
+    ],
+];
+
 #[inline]
 fn blend_overlay(base: u32, tint: u32, alpha: u32) -> u32 {
     let inv = 255 - alpha;
@@ -127,6 +170,105 @@ fn overlay_pixel(theme: OverlayTheme, x: usize, y: usize) -> (u32, u32) {
     }
 }
 
+fn draw_scaled_digit(
+    frame_buffer: &mut [u32],
+    digit: u8,
+    left_x: usize,
+    top_y: usize,
+    scale: usize,
+    color: u32,
+) {
+    let idx = (digit.min(3)) as usize;
+    let glyph = DIGIT_BITMAPS[idx];
+    for (gy, row_bits) in glyph.iter().enumerate() {
+        for gx in 0..5usize {
+            if ((row_bits >> (4 - gx)) & 1) != 0 {
+                for sy in 0..scale {
+                    let py = top_y + gy * scale + sy;
+                    if py >= SCREEN_H {
+                        continue;
+                    }
+                    for sx in 0..scale {
+                        let px = left_x + gx * scale + sx;
+                        if px < SCREEN_W {
+                            frame_buffer[py * SCREEN_W + px] = color;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn draw_scoreboard(logic: &DtlLogicState, frame_buffer: &mut [u32]) {
+    let banner_active = logic.round_pause_frames > 0;
+    let scale = if banner_active { 4 } else { 2 };
+    let digit_w = 5 * scale;
+    let digit_h = 7 * scale;
+    let dash_w = 3 * scale;
+    let gap = 2 * scale;
+
+    let total_w = digit_w * 2 + dash_w + gap * 2;
+    let start_x = (SCREEN_W - total_w) / 2;
+    let top_y = if banner_active {
+        (SCREEN_H - digit_h) / 2
+    } else {
+        8
+    };
+
+    if banner_active {
+        let pad_x = 12usize;
+        let pad_y = 8usize;
+        let box_x0 = start_x.saturating_sub(pad_x);
+        let box_x1 = (start_x + total_w + pad_x).min(SCREEN_W);
+        let box_y0 = top_y.saturating_sub(pad_y);
+        let box_y1 = (top_y + digit_h + pad_y).min(SCREEN_H);
+        let border_col = if logic.match_over_reset {
+            0xFACC15
+        } else {
+            0xE2E8F0
+        };
+
+        for py in box_y0..box_y1 {
+            for px in box_x0..box_x1 {
+                let is_border = px == box_x0
+                    || px + 1 == box_x1
+                    || py == box_y0
+                    || py + 1 == box_y1;
+                frame_buffer[py * SCREEN_W + px] = if is_border { border_col } else { 0x0B0E14 };
+            }
+        }
+    }
+
+    let text_col = if logic.match_over_reset && banner_active {
+        0xFACC15
+    } else {
+        0xF8FAFC
+    };
+
+    // Left score (Player 1)
+    draw_scaled_digit(frame_buffer, logic.score_p1, start_x, top_y, scale, text_col);
+
+    // Center hyphen "-"
+    let dash_x = start_x + digit_w + gap;
+    let dash_y = top_y + (digit_h / 2) - (scale / 2);
+    for sy in 0..scale {
+        let py = dash_y + sy;
+        if py < SCREEN_H {
+            for sx in 0..dash_w {
+                let px = dash_x + sx;
+                if px < SCREEN_W {
+                    frame_buffer[py * SCREEN_W + px] = text_col;
+                }
+            }
+        }
+    }
+
+    // Right score (AI / Player 2)
+    let right_x = dash_x + dash_w + gap;
+    draw_scaled_digit(frame_buffer, logic.score_p2, right_x, top_y, scale, text_col);
+}
+
 pub fn render_composite_frame(
     logic: &DtlLogicState,
     card: &JumperCardConfig,
@@ -164,5 +306,9 @@ pub fn render_composite_frame(
 
             frame_buffer[row_offset + x] = final_pixel;
         }
+    }
+
+    if card.show_ball && card.show_p2 {
+        draw_scoreboard(logic, frame_buffer);
     }
 }
