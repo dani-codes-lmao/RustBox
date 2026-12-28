@@ -68,6 +68,10 @@ impl OdysseyBoard {
         w.write_u32(self.logic.english_voltage.to_bits());
         w.write_bool(self.logic.ball_in_play);
         w.write_bool(self.logic.p1_serves_next);
+        w.write_u8(self.logic.score_p1);
+        w.write_u8(self.logic.score_p2);
+        w.write_u16(self.logic.round_pause_frames);
+        w.write_bool(self.logic.match_over_reset);
     }
 
     pub fn load_state(&mut self, r: &mut StateReader<'_>) -> bool {
@@ -87,6 +91,10 @@ impl OdysseyBoard {
             Some(eng),
             Some(in_play),
             Some(p1_serves),
+            Some(score_p1),
+            Some(score_p2),
+            Some(pause_frames),
+            Some(match_over),
         ) = (
             r.read_u8(),
             r.read_u32(),
@@ -102,6 +110,10 @@ impl OdysseyBoard {
             r.read_u32(),
             r.read_u32(),
             r.read_bool(),
+            r.read_bool(),
+            r.read_u8(),
+            r.read_u8(),
+            r.read_u16(),
             r.read_bool(),
         )
         else {
@@ -125,6 +137,10 @@ impl OdysseyBoard {
         self.logic.english_voltage = f32::from_bits(eng);
         self.logic.ball_in_play = in_play;
         self.logic.p1_serves_next = p1_serves;
+        self.logic.score_p1 = score_p1;
+        self.logic.score_p2 = score_p2;
+        self.logic.round_pause_frames = pause_frames;
+        self.logic.match_over_reset = match_over;
         render_composite_frame(&self.logic, &self.card, true, &mut self.frame_buffer);
         true
     }
