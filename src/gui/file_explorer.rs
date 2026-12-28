@@ -161,6 +161,14 @@ impl RomExplorer {
                 }
             });
 
+            let ody_count = BUILTIN_ROMS.iter().filter(|r| r.ext == "ody").count();
+            ui.menu_button(format!("📁 Magnavox Odyssey ({})", ody_count), |ui| {
+                ui.set_min_width(275.0_f32);
+                if let Some(rom) = render_console_folder(ui, "ody", self.sort_mode) {
+                    selected_rom = Some(rom);
+                }
+            });
+
             let ch8_count = BUILTIN_ROMS.iter().filter(|r| r.ext == "ch8").count();
             ui.menu_button(format!("📁 CHIP-8 Files ({})", ch8_count), |ui| {
                 ui.set_min_width(275.0_f32);
