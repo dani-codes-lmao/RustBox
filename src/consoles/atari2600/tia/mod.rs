@@ -13,6 +13,7 @@ pub const VISIBLE_HEIGHT: usize = 192;
 pub const FRAME_PIXELS: usize = SCREEN_W * VISIBLE_HEIGHT;
 const COLOR_CLOCKS_PER_LINE: u32 = 228;
 const HBLANK_CLOCKS: u32 = 68;
+const SAFETY_MAX_LINES: u32 = 330;
 
 pub struct Tia {
     pub regs: TiaRegisters,
@@ -81,11 +82,11 @@ impl Tia {
 
     pub fn step_color_clocks(&mut self, clocks: u32) {
         self.audio.step_color_clocks(clocks);
-        let vblank_top = if self.is_pal { 68 } else { 40 };
-        let visible_bottom = vblank_top + (VISIBLE_HEIGHT as u32);
-        let max_lines = if self.is_pal { 312 } else { 262 };
 
         for _ in 0..clocks {
+            let vblank_top = if self.is_pal { 68 } else { 40 };
+            let visible_bottom = vblank_top + (VISIBLE_HEIGHT as u32);
+
             if self.color_clock >= HBLANK_CLOCKS
                 && (vblank_top..visible_bottom).contains(&self.scanline)
             {
@@ -117,7 +118,7 @@ impl Tia {
                 }
 
                 self.scanline += 1;
-                if self.scanline >= max_lines {
+                if self.scanline >= SAFETY_MAX_LINES {
                     self.scanline = 0;
                     self.frame_complete = true;
                 }
@@ -178,8 +179,7 @@ impl Tia {
 
         self.wsync_halt = wsync_halt;
         self.is_pal = is_pal;
-        let max_lines = if is_pal { 312 } else { 262 };
-        self.scanline = scanline % max_lines;
+        self.scanline = scanline % SAFETY_MAX_LINES;
         self.color_clock = color_clock % COLOR_CLOCKS_PER_LINE;
         self.pos_p0 = (pos_p0 as i32).rem_euclid(160);
         self.pos_p1 = (pos_p1 as i32).rem_euclid(160);
